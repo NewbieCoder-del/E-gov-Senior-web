@@ -12,6 +12,8 @@ import {
   MapPin,
   Briefcase,
   Users,
+  Loader2,
+  Sparkles,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useProfile } from '../contexts/ProfileContext'
@@ -23,6 +25,7 @@ import {
   type MatchedScheme,
 } from '../lib/schemesMatcher'
 import type { SchemeCategory, SchemeLevel } from '../data/schemes'
+import { explainEligibility } from '../lib/gemini'
 
 const CATEGORIES: SchemeCategory[] = [
   'Agriculture',
@@ -73,9 +76,25 @@ function ScoreBar({ score, colorClass }: { score: number; colorClass: string }) 
 /* ── Scheme Card ─────────────────────────────────────────── */
 function SchemeCard({ matched }: { matched: MatchedScheme }) {
   const { scheme, score, reasons, caveats } = matched
+  const { profile } = useProfile()
   const [expanded, setExpanded] = useState(false)
+  const [explanation, setExplanation] = useState('')
+  const [loadingExpl, setLoadingExpl] = useState(false)
+
   const colorClass = scoreColorClass(score)
   const label = scoreLabel(score)
+
+  const handleExplain = async () => {
+    if (loadingExpl) return
+    if (explanation) {
+      setExplanation('')
+      return
+    }
+    setLoadingExpl(true)
+    const text = await explainEligibility(profile, scheme, 'Scheme', score, reasons, caveats)
+    setExplanation(text)
+    setLoadingExpl(false)
+  }
 
   return (
     <article className="scheme-card scheme-card--smart animate-fade-in-up" aria-label={scheme.name}>
@@ -139,7 +158,7 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
 
       {/* Expandable benefits */}
       {expanded && (
-        <div className="scheme-benefits">
+        <div className="scheme-benefits" id={`benefits-${scheme.id}`}>
           <p className="scheme-benefits__title">Benefits</p>
           <ul className="scheme-benefits__list">
             {scheme.benefits.map((b, i) => (
@@ -159,6 +178,23 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
         </div>
       )}
 
+      {/* AI Explanation block */}
+      {explanation && (
+        <div className="scheme-ai-explanation" style={{ padding: '0.8rem 1rem', background: '#F8FAFC', borderLeft: '3px solid #7C3AED', borderRadius: '0.5rem', fontSize: '0.82rem', color: '#475569', lineHeight: '1.4', margin: '0.5rem 0' }}>
+          <p style={{ margin: 0, fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#1E293B', marginBottom: '0.25rem' }}>
+            <Sparkles size={13} style={{ color: '#7C3AED' }} />
+            Copilot Explanation:
+          </p>
+          <p style={{ margin: 0 }}>{explanation}</p>
+        </div>
+      )}
+      {loadingExpl && (
+        <div className="scheme-ai-explanation-loading" style={{ padding: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem', color: '#64748B' }}>
+          <Loader2 size={14} className="spin" />
+          Copilot is writing explanation…
+        </div>
+      )}
+
       {/* Footer */}
       <div className="scheme-card__footer">
         <button
@@ -175,6 +211,16 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
             aria-hidden="true"
             style={{ transform: expanded ? 'rotate(90deg)' : 'none', transition: 'transform 0.2s' }}
           />
+        </button>
+        <button
+          type="button"
+          className="btn btn--outline"
+          onClick={handleExplain}
+          id={`explain-${scheme.id}`}
+          style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+        >
+          <Sparkles size={12} style={{ color: '#7C3AED' }} />
+          {explanation ? 'Hide Explanation' : 'Explain with AI'}
         </button>
         <a
           href={scheme.applyLink}

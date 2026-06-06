@@ -12,6 +12,8 @@ import {
   Star,
   Filter,
   Search,
+  Loader2,
+  Sparkles,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useProfile } from '../contexts/ProfileContext'
@@ -23,6 +25,7 @@ import {
   type MatchedPension,
 } from '../lib/pensionMatcher'
 import { scoreColorClass, scoreLabel } from '../lib/schemesMatcher'
+import { explainEligibility } from '../lib/gemini'
 
 /* ── Filter helpers ──────────────────────────────────────── */
 const PENSION_TYPES: PensionType[] = [
@@ -69,10 +72,26 @@ function IncompleteBanner({ percent, missing }: { percent: number; missing: stri
 /* ── Pension Card ────────────────────────────────────────── */
 function PensionCard({ matched }: { matched: MatchedPension }) {
   const { pension, score, reasons, caveats, isEligible } = matched
+  const { profile } = useProfile()
   const [showDocs, setShowDocs] = useState(false)
+  const [explanation, setExplanation] = useState('')
+  const [loadingExpl, setLoadingExpl] = useState(false)
+
   const cc = scoreColorClass(score)
   const label = scoreLabel(score)
   const meta = PENSION_TYPE_META[pension.type]
+
+  const handleExplain = async () => {
+    if (loadingExpl) return
+    if (explanation) {
+      setExplanation('')
+      return
+    }
+    setLoadingExpl(true)
+    const text = await explainEligibility(profile, pension, 'Pension', score, reasons, caveats)
+    setExplanation(text)
+    setLoadingExpl(false)
+  }
 
   return (
     <article
@@ -176,6 +195,23 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
         </div>
       )}
 
+      {/* AI Explanation block */}
+      {explanation && (
+        <div className="scheme-ai-explanation" style={{ padding: '0.8rem 1rem', background: '#F8FAFC', borderLeft: '3px solid #7C3AED', borderRadius: '0.5rem', fontSize: '0.82rem', color: '#475569', lineHeight: '1.4', margin: '0.5rem 0' }}>
+          <p style={{ margin: 0, fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#1E293B', marginBottom: '0.25rem' }}>
+            <Sparkles size={13} style={{ color: '#7C3AED' }} />
+            Copilot Explanation:
+          </p>
+          <p style={{ margin: 0 }}>{explanation}</p>
+        </div>
+      )}
+      {loadingExpl && (
+        <div className="scheme-ai-explanation-loading" style={{ padding: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem', color: '#64748B' }}>
+          <Loader2 size={14} className="spin" />
+          Copilot is writing explanation…
+        </div>
+      )}
+
       {/* Footer actions */}
       <div className="pension-card__footer">
         <button
@@ -188,6 +224,16 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
         >
           <FileText size={14} aria-hidden="true" />
           {showDocs ? 'Hide Documents' : 'Required Documents'}
+        </button>
+        <button
+          type="button"
+          className="btn btn--outline"
+          onClick={handleExplain}
+          id={`explain-pension-${pension.id}`}
+          style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+        >
+          <Sparkles size={12} style={{ color: '#7C3AED' }} />
+          {explanation ? 'Hide Explanation' : 'Explain with AI'}
         </button>
         <a
           href={pension.applyLink}

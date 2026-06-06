@@ -25,6 +25,10 @@ export interface ExtractionResult {
   id_number: ExtractedField
   extraction_time_ms: number
   gemini_confidence: number
+  state?: ExtractedField
+  occupation?: ExtractedField
+  is_disabled?: { value: boolean | null; confidence: 'high' | 'medium' | 'low' | 'unknown' }
+  is_senior?: { value: boolean | null; confidence: 'high' | 'medium' | 'low' | 'unknown' }
 }
 
 export interface ExtractionError {

@@ -1,5 +1,12 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import { MessageSquare, Send, Bot, User, Sparkles } from 'lucide-react'
+import { useProfile } from '../contexts/ProfileContext'
+import { fetchDocuments } from '../lib/documents'
+import { askCopilot } from '../lib/gemini'
+import { SCHEMES } from '../data/schemes'
+import { matchSchemes } from '../lib/schemesMatcher'
+import { PENSIONS, matchPensions } from '../lib/pensionMatcher'
+import { INSURANCE, matchInsurance } from '../lib/insuranceMatcher'
 
 interface Message {
   id: string
@@ -30,17 +37,38 @@ function formatTime() {
 }
 
 export default function AssistantPage() {
+  const { profile } = useProfile()
   const [messages, setMessages] = useState<Message[]>(initialMessages)
   const [input, setInput] = useState('')
   const [isTyping, setIsTyping] = useState(false)
+  const [documents, setDocuments] = useState<Array<{ file_name: string; category: string }>>([])
+  
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    let active = true
+    async function loadDocs() {
+      const { data } = await fetchDocuments()
+      if (active) {
+        setDocuments(data || [])
+      }
+    }
+    loadDocs()
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const matchedSchemes = useMemo(() => matchSchemes(profile, SCHEMES), [profile])
+  const matchedPensions = useMemo(() => matchPensions(profile, PENSIONS), [profile])
+  const matchedInsurances = useMemo(() => matchInsurance(profile, INSURANCE), [profile])
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, isTyping])
 
-  const handleSend = (text: string = input) => {
+  const handleSend = async (text: string = input) => {
     const trimmed = text.trim()
     if (!trimmed) return
 
@@ -51,12 +79,40 @@ export default function AssistantPage() {
       time: formatTime(),
     }
 
-    setMessages((prev) => [...prev, userMsg])
+    const newMessages = [...messages, userMsg]
+    setMessages(newMessages)
     setInput('')
     setIsTyping(true)
 
-    // Simulate AI response (placeholder — real AI integration in next phase)
-    setTimeout(() => {
+    try {
+      const history = newMessages
+        .filter((m) => m.id !== 'm0')
+        .slice(0, -1)
+        .map((m) => ({
+          role: m.role === 'assistant' ? 'model' as const : 'user' as const,
+          content: m.content,
+        }))
+
+      const context = {
+        profile,
+        documents: documents.map(d => ({ file_name: d.file_name, category: d.category })),
+        matchedSchemes: matchedSchemes.map(m => ({ scheme: { name: m.scheme.name, shortName: m.scheme.shortName }, score: m.score })),
+        matchedPensions: matchedPensions.map(m => ({ pension: { name: m.pension.name, shortName: m.pension.shortName }, score: m.score, isEligible: m.isEligible })),
+        matchedInsurances: matchedInsurances.map(m => ({ insurance: { name: m.insurance.name, shortName: m.insurance.shortName }, score: m.score, isEligible: m.isEligible })),
+      }
+
+      const replyText = await askCopilot(trimmed, history, context)
+      const isOfflineMessage = replyText.includes('offline') || replyText.includes('error occurred')
+      const finalReply = isOfflineMessage ? getPlaceholderReply(trimmed) : replyText
+
+      const reply: Message = {
+        id: `m${Date.now() + 1}`,
+        role: 'assistant',
+        content: finalReply,
+        time: formatTime(),
+      }
+      setMessages((prev) => [...prev, reply])
+    } catch (err) {
       const reply: Message = {
         id: `m${Date.now() + 1}`,
         role: 'assistant',
@@ -64,8 +120,9 @@ export default function AssistantPage() {
         time: formatTime(),
       }
       setMessages((prev) => [...prev, reply])
+    } finally {
       setIsTyping(false)
-    }, 1200)
+    }
   }
 
   return (
@@ -73,7 +130,7 @@ export default function AssistantPage() {
       {/* Info banner */}
       <div className="assistant-banner">
         <Sparkles size={18} aria-hidden="true" />
-        <p>AI-powered assistant — Gemini integration coming in the next phase.</p>
+        <p>Your AI Citizen Copilot is active and ready to help you with schemes, pensions, and documents.</p>
       </div>
 
       {/* Chat window */}

@@ -12,13 +12,15 @@ import {
   ChevronUp,
   ScanText,
   RefreshCw,
+  Sparkles,
 } from 'lucide-react'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useProfile } from '../contexts/ProfileContext'
 import { INDIAN_STATES, GENDER_OPTIONS, OCCUPATION_OPTIONS, EMPTY_PROFILE } from '../types/profile'
 import type { CitizenProfile } from '../types/profile'
+import type { SuggestionComparisonRow } from '../types/suggestions'
 
 /* ── Validation ─────────────────────────────────────────── */
 interface FormErrors {
@@ -99,7 +101,7 @@ function OcrPastePanel() {
 /* ── Main Page ──────────────────────────────────────────── */
 export default function ProfilePage() {
   const { user, signOut } = useAuth()
-  const { profile, loading, error: profileError, completion, saveProfile, refresh } = useProfile()
+  const { profile, loading, error: profileError, completion, saveProfile, refresh, suggestions, setSuggestions } = useProfile()
   const navigate = useNavigate()
 
   const [editMode, setEditMode] = useState(false)
@@ -108,6 +110,114 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
+
+  const [acceptedFields, setAcceptedFields] = useState<Record<string, boolean>>({})
+  const [auditLogs, setAuditLogs] = useState<string[]>(() => {
+    const stored = sessionStorage.getItem('egov_profile_audit_logs')
+    return stored ? JSON.parse(stored) : []
+  })
+
+  const comparisonRows = useMemo<SuggestionComparisonRow[]>(() => {
+    if (!suggestions || !profile) return []
+
+    const fields: Array<{ key: keyof CitizenProfile; label: string }> = [
+      { key: 'full_name', label: 'Full Name' },
+      { key: 'age', label: 'Age' },
+      { key: 'gender', label: 'Gender' },
+      { key: 'state', label: 'State' },
+      { key: 'occupation', label: 'Occupation' },
+      { key: 'is_disabled', label: 'Disability Status' },
+      { key: 'is_senior', label: 'Senior Citizen' },
+    ]
+
+    return fields
+      .map(({ key, label }) => {
+        const currentVal = profile[key]
+        const suggestedVal = suggestions.extractedFields[key]
+
+        let currentStr = '—'
+        if (currentVal === true) currentStr = 'Yes'
+        else if (currentVal === false) currentStr = 'No'
+        else if (currentVal !== null && currentVal !== undefined) currentStr = String(currentVal)
+
+        let suggestedStr = '—'
+        if (suggestedVal === true) suggestedStr = 'Yes'
+        else if (suggestedVal === false) suggestedStr = 'No'
+        else if (suggestedVal !== null && suggestedVal !== undefined) suggestedStr = String(suggestedVal)
+
+        let status: 'new' | 'changed' | 'identical' = 'identical'
+        if (suggestedVal !== undefined && suggestedVal !== null) {
+          if (currentVal === null || currentVal === undefined || currentVal === '') {
+            status = 'new'
+          } else if (String(currentVal).toLowerCase().trim() !== String(suggestedVal).toLowerCase().trim()) {
+            status = 'changed'
+          }
+        }
+
+        return {
+          field: key,
+          label,
+          currentValue: currentStr,
+          suggestedValue: suggestedStr,
+          rawSuggestedValue: suggestedVal ?? null,
+          status,
+          accepted: status !== 'identical',
+        }
+      })
+      .filter((r) => r.status !== 'identical')
+  }, [suggestions, profile])
+
+  // Reset accepted checkbox maps whenever suggestions load
+  useEffect(() => {
+    if (suggestions && profile) {
+      const initial: Record<string, boolean> = {}
+      comparisonRows.forEach((row) => {
+        initial[row.field] = true
+      })
+      setAcceptedFields(initial)
+    }
+  }, [suggestions, profile])
+
+  const handleApplySuggestions = async () => {
+    if (!suggestions || !profile) return
+    setSaving(true)
+
+    const updatedProfile = { ...profile }
+    const changes: string[] = []
+
+    comparisonRows.forEach((row) => {
+      if (acceptedFields[row.field]) {
+        (updatedProfile as any)[row.field] = row.rawSuggestedValue
+        changes.push(`${row.label} updated to "${row.suggestedValue}"`)
+      }
+    })
+
+    if (changes.length === 0) {
+      setToast({ message: 'No suggestions selected to apply.', type: 'error' })
+      setSaving(false)
+      return
+    }
+
+    const result = await saveProfile(updatedProfile)
+    setSaving(false)
+
+    if (result.success) {
+      const auditMsg = `[${new Date().toLocaleTimeString()}] Applied updates from ${suggestions.sourceDocName} (${suggestions.docType}): ${changes.join(', ')}`
+      const newLogs = [auditMsg, ...auditLogs]
+      setAuditLogs(newLogs)
+      sessionStorage.setItem('egov_profile_audit_logs', JSON.stringify(newLogs))
+
+      setToast({ message: `Applied ${changes.length} suggestions successfully!`, type: 'success' })
+      setSuggestions(null)
+    } else {
+      setToast({ message: result.error ?? 'Failed to apply suggestions.', type: 'error' })
+    }
+  }
+
+  const handleRejectAllSuggestions = () => {
+    setSuggestions(null)
+    setToast({ message: 'Suggestions dismissed.', type: 'success' })
+  }
 
   /* Sync form from latest profile */
   useEffect(() => {
@@ -256,6 +366,96 @@ export default function ProfilePage() {
           <button type="button" className="btn btn--outline" onClick={refresh} id="profile-retry-btn">
             <RefreshCw size={16} aria-hidden="true" /> Retry
           </button>
+        </div>
+      )}
+
+      {/* ── Profile Suggestions Widget ────────────────────── */}
+      {suggestions && !editMode && !loading && comparisonRows.length > 0 && (
+        <div className="profile-suggestions-panel animate-fade-in-up" role="region" aria-label="AI Profile Suggestions" style={{ marginBottom: '1.5rem' }}>
+          <div className="profile-suggestions-panel__header">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <Sparkles className="icon--purple animate-pulse" size={20} aria-hidden="true" style={{ color: '#7C3AED' }} />
+              <div>
+                <h3 className="panel-title" style={{ margin: 0 }}>AI Profile Suggestions</h3>
+                <p className="panel-subtitle" style={{ fontSize: '0.78rem', color: '#64748B', margin: '0.15rem 0 0' }}>
+                  Extracted from: <strong>{suggestions.sourceDocName} ({suggestions.docType})</strong>
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn--sm btn--ghost"
+              onClick={handleRejectAllSuggestions}
+              id="dismiss-suggestions-btn"
+              style={{ color: '#64748B' }}
+            >
+              <X size={14} aria-hidden="true" /> Ignore All
+            </button>
+          </div>
+
+          <div className="profile-suggestions-table-wrap">
+            <table className="profile-suggestions-table" style={{ width: '100%', borderCollapse: 'collapse', marginTop: '1rem' }}>
+              <thead>
+                <tr style={{ textAlign: 'left', borderBottom: '2px solid var(--color-border)' }}>
+                  <th scope="col" style={{ padding: '0.5rem', width: '40px' }}>Apply</th>
+                  <th scope="col" style={{ padding: '0.5rem' }}>Detail Field</th>
+                  <th scope="col" style={{ padding: '0.5rem' }}>Your Current Value</th>
+                  <th scope="col" style={{ padding: '0.5rem' }}>AI Suggested Value</th>
+                  <th scope="col" style={{ padding: '0.5rem' }}>Type</th>
+                </tr>
+              </thead>
+              <tbody>
+                {comparisonRows.map((row) => (
+                  <tr key={row.field} className={`suggestion-row suggestion-row--${row.status}`} style={{ borderBottom: '1px solid var(--color-border)' }}>
+                    <td style={{ padding: '0.6rem 0.5rem' }}>
+                      <input
+                        type="checkbox"
+                        id={`check-${row.field}`}
+                        checked={!!acceptedFields[row.field]}
+                        onChange={(e) => setAcceptedFields(prev => ({ ...prev, [row.field]: e.target.checked }))}
+                        aria-label={`Apply suggested ${row.label}`}
+                        style={{ cursor: 'pointer', width: '16px', height: '16px' }}
+                      />
+                    </td>
+                    <td style={{ padding: '0.6rem 0.5rem' }}>
+                      <label htmlFor={`check-${row.field}`} style={{ fontWeight: 600, cursor: 'pointer', fontSize: '0.88rem' }}>
+                        {row.label}
+                      </label>
+                    </td>
+                    <td style={{ padding: '0.6rem 0.5rem', fontSize: '0.88rem', color: '#475569' }}>{row.currentValue}</td>
+                    <td style={{ padding: '0.6rem 0.5rem', fontSize: '0.88rem', fontWeight: 700, color: row.status === 'new' ? '#15803D' : '#1E4E8C' }}>
+                      {row.suggestedValue}
+                    </td>
+                    <td style={{ padding: '0.6rem 0.5rem' }}>
+                      <span className={`badge ${row.status === 'new' ? 'badge--success' : 'badge--blue'}`} style={{ fontSize: '0.6rem', padding: '0.15rem 0.4rem' }}>
+                        {row.status === 'new' ? 'New Detail' : 'Correction'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="profile-suggestions-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1rem', borderTop: '1px solid var(--color-border)', paddingTop: '0.75rem' }}>
+            <button
+              type="button"
+              className="btn btn--outline"
+              onClick={handleRejectAllSuggestions}
+              id="profile-reject-suggs"
+            >
+              Discard suggestions
+            </button>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={handleApplySuggestions}
+              id="profile-apply-suggs"
+              disabled={saving}
+            >
+              {saving ? 'Applying updates…' : 'Apply Selected Suggestions'}
+            </button>
+          </div>
         </div>
       )}
 
@@ -534,6 +734,33 @@ export default function ProfilePage() {
             {completion.missingLabels.length < (completion.totalFields - completion.filledFields) && '…'}
           </p>
         </div>
+      )}
+
+      {/* ── AI Change History (Audit Logs) ───────────────── */}
+      {!editMode && !loading && auditLogs.length > 0 && (
+        <section className="info-panel animate-fade-in-up" aria-labelledby="audit-logs-heading" style={{ marginTop: '1.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+            <h3 id="audit-logs-heading" className="panel-title" style={{ margin: 0 }}>AI Profile Update Logs</h3>
+            <button
+              type="button"
+              className="btn btn--sm btn--outline"
+              onClick={() => {
+                sessionStorage.removeItem('egov_profile_audit_logs')
+                setAuditLogs([])
+              }}
+              id="clear-audit-logs"
+            >
+              Clear Logs
+            </button>
+          </div>
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            {auditLogs.map((log, index) => (
+              <li key={index} style={{ fontSize: '0.78rem', color: '#475569', background: '#F8FAFC', padding: '0.5rem 0.75rem', borderRadius: '0.375rem', borderLeft: '3px solid #7C3AED' }}>
+                {log}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {/* ── Sign Out ──────────────────────────────────────── */}

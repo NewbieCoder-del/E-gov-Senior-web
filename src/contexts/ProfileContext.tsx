@@ -10,6 +10,7 @@ import { useAuth } from './AuthContext'
 import { fetchProfile, saveProfile as saveProfileLib } from '../lib/profile'
 import { computeCompletion } from '../types/profile'
 import type { CitizenProfile, ProfileCompletion, ProfileSaveResult } from '../types/profile'
+import type { ProfileSuggestion } from '../types/suggestions'
 
 /* ── Context shape ──────────────────────────────────────── */
 interface ProfileContextValue {
@@ -19,6 +20,8 @@ interface ProfileContextValue {
   completion: ProfileCompletion
   saveProfile: (data: CitizenProfile) => Promise<ProfileSaveResult>
   refresh: () => Promise<void>
+  suggestions: ProfileSuggestion | null
+  setSuggestions: (s: ProfileSuggestion | null) => void
 }
 
 const ProfileContext = createContext<ProfileContextValue | undefined>(undefined)
@@ -29,6 +32,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<CitizenProfile | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [suggestions, setSuggestions] = useState<ProfileSuggestion | null>(null)
 
   const load = useCallback(async () => {
     if (!user?.id) {
@@ -76,7 +80,18 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const completion = computeCompletion(profile)
 
   return (
-    <ProfileContext.Provider value={{ profile, loading, error, completion, saveProfile, refresh }}>
+    <ProfileContext.Provider
+      value={{
+        profile,
+        loading,
+        error,
+        completion,
+        saveProfile,
+        refresh,
+        suggestions,
+        setSuggestions,
+      }}
+    >
       {children}
     </ProfileContext.Provider>
   )

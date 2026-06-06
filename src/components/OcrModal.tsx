@@ -19,6 +19,7 @@ import { getDocumentUrl } from '../lib/documents'
 import type { DocumentRecord } from '../types/documents'
 import type { OcrProgress, OcrResult } from '../types/ocr'
 import type { ExtractionResult } from '../types/extraction'
+import { useProfile } from '../contexts/ProfileContext'
 
 interface OcrModalProps {
   document: DocumentRecord
@@ -42,6 +43,7 @@ export function OcrModal({ document, onClose }: OcrModalProps) {
   const [extractionError, setExtractionError] = useState('')
   const [extractionProgress, setExtractionProgress] = useState('')
   const abortRef = useRef(false)
+  const { setSuggestions } = useProfile()
 
   /* Reset abort flag on mount */
   useEffect(() => {
@@ -99,6 +101,45 @@ export function OcrModal({ document, onClose }: OcrModalProps) {
       if (data) {
         setExtractionResult(data)
         setPhase('extracted')
+
+        // Map fields to profile suggestions
+        const suggestedFields: any = {}
+        if (data.name?.value) suggestedFields.full_name = data.name.value
+        if (data.dob?.value) {
+          const birthDate = new Date(data.dob.value)
+          if (!isNaN(birthDate.getTime())) {
+            const today = new Date()
+            let calculatedAge = today.getFullYear() - birthDate.getFullYear()
+            const m = today.getMonth() - birthDate.getMonth()
+            if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+              calculatedAge--
+            }
+            suggestedFields.age = calculatedAge
+            suggestedFields.is_senior = calculatedAge >= 60
+          }
+        }
+        if (data.gender?.value) {
+          const g = data.gender.value.toLowerCase()
+          if (g.startsWith('m')) suggestedFields.gender = 'Male'
+          else if (g.startsWith('f')) suggestedFields.gender = 'Female'
+          else suggestedFields.gender = 'Other'
+        }
+        if (data.state?.value) suggestedFields.state = data.state.value
+        if (data.occupation?.value) suggestedFields.occupation = data.occupation.value
+        if (data.is_disabled?.value !== null && data.is_disabled?.value !== undefined) {
+          suggestedFields.is_disabled = data.is_disabled.value
+        }
+        if (data.is_senior?.value !== null && data.is_senior?.value !== undefined) {
+          suggestedFields.is_senior = data.is_senior.value
+        }
+
+        setSuggestions({
+          sourceDocId: document.id,
+          sourceDocName: document.file_name,
+          docType: data.document_type.value || 'Unknown Document',
+          extractedFields: suggestedFields,
+          timestamp: new Date().toISOString(),
+        })
       }
     } catch (err) {
       if (abortRef.current) return
@@ -407,6 +448,13 @@ export function OcrModal({ document, onClose }: OcrModalProps) {
                     <p>No structured data could be extracted from this document.</p>
                   </div>
                 )}
+
+              <div className="extraction-notice extraction-notice--success" role="status" style={{ marginTop: '1rem', border: '1px solid #BBF7D0', background: '#F0FDF4', color: '#15803D', display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem', borderRadius: '0.5rem' }}>
+                <CheckCircle size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
+                <p style={{ margin: 0, fontSize: '0.8rem', lineHeight: '1.4' }}>
+                  AI has extracted profile details! Go to the <strong>Profile</strong> tab to review and apply them with one click.
+                </p>
+              </div>
 
               <p className="extraction-time">
                 <Clock size={13} aria-hidden="true" />

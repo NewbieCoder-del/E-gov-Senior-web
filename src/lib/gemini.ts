@@ -1,4 +1,5 @@
 import type { ExtractionResult, ExtractionError } from '../types/extraction'
+import type { CitizenProfile } from '../types/profile'
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent'
 
@@ -11,43 +12,39 @@ OCR Text:
 
 Return this exact JSON structure with extracted values:
 {
-  "document_type": "string (Aadhaar/PAN/Driving License/Passport/Voter ID/Medical Report/Insurance Certificate/Pension Certificate/Other/Unknown)",
+  "document_type": "string (Aadhaar Card/PAN Card/Voter ID/Driving License/Pension Card/Disability Certificate/Health Insurance Card/Unknown Document)",
   "name": "string or null",
   "dob": "string (YYYY-MM-DD format) or null",
-  "gender": "string (M/F/Other) or null",
-  "address": "string or null",
+  "gender": "string (Male/Female/Other) or null",
+  "state": "string (matched exactly with one of standard Indian states/UTs or null)",
+  "occupation": "string (matched with Farmer/Government Employee/Private Sector Employee/Self-Employed / Business/Daily Wage Worker/Homemaker/Student/Retired/Unemployed/Other or null)",
+  "is_disabled": "boolean or null",
+  "is_senior": "boolean or null",
   "id_number": "string or null",
   "gemini_confidence": "number (0-100, overall confidence in extraction)"
 }
 
 Rules:
-- Extract only what's clearly visible in the OCR text
-- Use null for fields that cannot be determined
-- For DOB, use YYYY-MM-DD format if possible
-- For addresses, keep them concise
-- gemini_confidence should reflect overall quality of extraction
-- Return ONLY the JSON object, nothing else`
+- Extract only what's clearly visible in the OCR text.
+- If the state in the address matches an Indian state (e.g. Karnataka, Uttar Pradesh, Rajasthan), extract the exact state name.
+- If the document is a Disability Certificate or explicitly states a physical disability (e.g., locomotor, visual, 40%+ disability), set is_disabled to true.
+- If the person's age calculates to 60+ (based on DOB or explicit age text), set is_senior to true.
+- Return ONLY the JSON object, nothing else.`
 
-function isValidExtractionJson(data: unknown): data is Omit<ExtractionResult, 'extraction_time_ms'> & { gemini_confidence: number } {
+function isValidExtractionJson(data: unknown): data is any {
   if (!data || typeof data !== 'object') return false
-
-  const obj = data as Record<string, unknown>
-
+  const obj = data as Record<string, any>
   return (
     obj.document_type !== undefined &&
     obj.name !== undefined &&
     obj.dob !== undefined &&
     obj.gender !== undefined &&
-    obj.address !== undefined &&
-    obj.id_number !== undefined &&
-    typeof obj.gemini_confidence === 'number' &&
-    obj.gemini_confidence >= 0 &&
-    obj.gemini_confidence <= 100
+    obj.id_number !== undefined
   )
 }
 
-function normalizeGeminiResponse(rawJson: Record<string, unknown>): ExtractionResult {
-  const toField = (val: unknown, defaultConfidence: 'low' | 'medium' = 'medium') => ({
+function normalizeExtractionResponse(rawJson: Record<string, any>): ExtractionResult {
+  const toField = (val: any, defaultConfidence: 'high' | 'medium' = 'medium') => ({
     value: typeof val === 'string' ? val.trim() || null : null,
     confidence: defaultConfidence,
     raw: typeof val === 'string' ? val.trim() : undefined,
@@ -60,13 +57,26 @@ function normalizeGeminiResponse(rawJson: Record<string, unknown>): ExtractionRe
     name: toField(rawJson.name),
     dob: toField(rawJson.dob),
     gender: toField(rawJson.gender),
-    address: toField(rawJson.address),
+    address: toField(rawJson.address || null),
     id_number: toField(rawJson.id_number),
     extraction_time_ms: 0,
     gemini_confidence: confidence,
+    state: toField(rawJson.state),
+    occupation: toField(rawJson.occupation),
+    is_disabled: {
+      value: typeof rawJson.is_disabled === 'boolean' ? rawJson.is_disabled : null,
+      confidence: 'medium',
+    },
+    is_senior: {
+      value: typeof rawJson.is_senior === 'boolean' ? rawJson.is_senior : null,
+      confidence: 'medium',
+    },
   }
 }
 
+/**
+ * AI Service: Extract structured data from document OCR text.
+ */
 export async function extractWithGemini(
   ocrText: string,
   onProgress?: (step: string) => void,
@@ -84,16 +94,9 @@ export async function extractWithGemini(
   }
 
   const startTime = Date.now()
-
   try {
-    onProgress?.('Sending text to Gemini…')
-
+    onProgress?.('Extracting document type & details…')
     const prompt = EXTRACTION_PROMPT.replace('{OCR_TEXT}', ocrText)
-
-    console.log('=== GEMINI API REQUEST ===')
-    console.log('Endpoint:', GEMINI_API_BASE)
-    console.log('OCR Text Length:', ocrText.length)
-    console.log('Prompt Length:', prompt.length)
 
     const response = await fetch(`${GEMINI_API_BASE}?key=${apiKey}`, {
       method: 'POST',
@@ -107,98 +110,167 @@ export async function extractWithGemini(
       }),
     })
 
-    console.log('Response Status:', response.status, response.statusText)
-    console.log('=========================')
-
     if (!response.ok) {
       const errorText = await response.text()
-      console.error('=== GEMINI API ERROR ===')
-      console.error('Status Code:', response.status)
-      console.error('Status Text:', response.statusText)
-      console.error('Response Body:', errorText)
-      try {
-        const errorJson = JSON.parse(errorText)
-        console.error('Parsed JSON:', JSON.stringify(errorJson, null, 2))
-      } catch (e) {
-        console.error('Could not parse as JSON')
-      }
-      console.error('========================')
       return {
         data: null,
         error: {
           code: 'api_error',
-          message: `Gemini API error: HTTP ${response.status}`,
-          details: errorText.slice(0, 200),
+          message: `Gemini API HTTP Error: ${response.status}`,
+          details: errorText.slice(0, 150),
         },
       }
     }
 
-    onProgress?.('Parsing Gemini response…')
-    const apiResponse = await response.json() as Record<string, unknown>
-
-    const content = (apiResponse.candidates as Array<Record<string, unknown>>)?.[0]?.content as Record<string, unknown> | undefined
-    const textContent = (content?.parts as Array<Record<string, string>>)?.[0]?.text as string | undefined
+    onProgress?.('Analyzing structure…')
+    const apiResponse = await response.json() as Record<string, any>
+    const content = apiResponse.candidates?.[0]?.content
+    const textContent = content?.parts?.[0]?.text as string | undefined
 
     if (!textContent) {
-      return {
-        data: null,
-        error: {
-          code: 'invalid_json',
-          message: 'No text content in Gemini response',
-        },
-      }
+      throw new Error('Empty response from Gemini API')
     }
 
-    onProgress?.('Validating extracted data…')
-
-    let jsonMatch = textContent.match(/\{[\s\S]*\}/)
+    const jsonMatch = textContent.match(/\{[\s\S]*\}/)
     if (!jsonMatch) {
-      return {
-        data: null,
-        error: {
-          code: 'invalid_json',
-          message: 'Could not find JSON in response',
-          details: textContent.slice(0, 100),
-        },
-      }
+      throw new Error('Failed to find JSON block in Gemini output')
     }
 
-    let extractedJson: unknown
-    try {
-      extractedJson = JSON.parse(jsonMatch[0])
-    } catch (e) {
-      return {
-        data: null,
-        error: {
-          code: 'invalid_json',
-          message: 'Invalid JSON from Gemini',
-          details: (e as Error).message,
-        },
-      }
+    const parsed = JSON.parse(jsonMatch[0])
+    if (!isValidExtractionJson(parsed)) {
+      throw new Error('Extracted JSON violates expected schema')
     }
 
-    if (!isValidExtractionJson(extractedJson)) {
-      return {
-        data: null,
-        error: {
-          code: 'validation_error',
-          message: 'Response missing required fields or invalid format',
-        },
-      }
-    }
-
-    const result = normalizeGeminiResponse(extractedJson)
+    const result = normalizeExtractionResponse(parsed)
     result.extraction_time_ms = Date.now() - startTime
 
     return { data: result, error: null }
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown error during extraction'
     return {
       data: null,
       error: {
-        code: 'unknown',
-        message: `Extraction failed: ${message}`,
+        code: 'invalid_json',
+        message: err instanceof Error ? err.message : 'JSON parsing error',
       },
     }
+  }
+}
+
+/**
+ * AI Service: Explain eligibility / non-eligibility for schemes/pensions/insurance to a senior citizen.
+ */
+export async function explainEligibility(
+  profile: CitizenProfile | null,
+  item: { name: string; description: string },
+  itemType: 'Scheme' | 'Pension' | 'Insurance',
+  score: number,
+  reasons: string[],
+  caveats: string[],
+): Promise<string> {
+  const apiKey = import.meta.env.VITE_GEMINI_API_KEY
+  if (!apiKey) {
+    return 'Copilot explanation is currently offline. Please review the criteria reasons and caveats listed above.'
+  }
+
+  const profileJson = JSON.stringify(profile || { age: 'unknown', state: 'unknown' })
+  const prompt = `Explain government service eligibility to a senior citizen in India in a simple, friendly, respectful, and direct manner.
+Do not use bullet points, markdown syntax, or headers. Use 2-3 short, clear sentences.
+
+Context:
+- Citizen Profile: ${profileJson}
+- Service Type: ${itemType}
+- Name: ${item.name}
+- Description: ${item.description}
+- Match Score: ${score}%
+- Mapped Qualify Reasons: ${reasons.join('; ')}
+- Mapped Caveats/Warnings: ${caveats.join('; ')}
+
+Task: Write a simple explanation paragraph summarizing why they qualify or what eligibility conditions are outstanding.`
+
+  try {
+    const response = await fetch(`${GEMINI_API_BASE}?key=${apiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.2,
+          maxOutputTokens: 300,
+        },
+      }),
+    })
+
+    if (!response.ok) throw new Error('API failure')
+    const json = await response.json() as Record<string, any>
+    const answer = json.candidates?.[0]?.content?.parts?.[0]?.text as string | undefined
+    return answer ? answer.trim() : 'Review the detailed eligibility criteria matching your profile above.'
+  } catch (err) {
+    return 'Unable to load explanation at the moment. Please refer to the criteria bullets.'
+  }
+}
+
+/**
+ * AI Service: Answer citizen questions using local context.
+ */
+export async function askCopilot(
+  userQuery: string,
+  history: Array<{ role: 'user' | 'model'; content: string }>,
+  context: {
+    profile: CitizenProfile | null
+    documents: Array<{ file_name: string; category: string }>
+    matchedSchemes: Array<{ scheme: { name: string; shortName: string }; score: number }>
+    matchedPensions: Array<{ pension: { name: string; shortName: string }; score: number; isEligible: boolean }>
+    matchedInsurances: Array<{ insurance: { name: string; shortName: string }; score: number; isEligible: boolean }>
+  },
+): Promise<string> {
+  const apiKey = import.meta.env.VITE_GEMINI_API_KEY
+  if (!apiKey) {
+    return 'Copilot assistance is offline. Please check your network or API keys.'
+  }
+
+  const systemInstructions = `You are the E-Gov Citizen Copilot, a helpful, respectful, and patient AI assistant designed for senior citizens in India.
+Use the provided local context as your source of truth. Always respond in simple, direct language in a few short sentences.
+Do not reference JSON structure or raw code. Address the user directly.
+
+Citizen Context:
+- Profile: ${JSON.stringify(context.profile || {})}
+- Uploaded Documents: ${JSON.stringify(context.documents)}
+- Matched Schemes: ${JSON.stringify(context.matchedSchemes.slice(0, 5))}
+- Matched Pensions: ${JSON.stringify(context.matchedPensions.slice(0, 5))}
+- Matched Insurances: ${JSON.stringify(context.matchedInsurances.slice(0, 5))}
+`
+
+  try {
+    const formattedHistory = history.map(h => ({
+      role: h.role,
+      parts: [{ text: h.content }]
+    }))
+
+    const contents = [
+      ...formattedHistory,
+      { role: 'user', parts: [{ text: userQuery }] }
+    ]
+
+    const response = await fetch(`${GEMINI_API_BASE}?key=${apiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: systemInstructions }]
+        },
+        contents,
+        generationConfig: {
+          temperature: 0.6,
+          maxOutputTokens: 600,
+        },
+      }),
+    })
+
+    if (!response.ok) throw new Error('API failure')
+    const json = await response.json() as Record<string, any>
+    const answer = json.candidates?.[0]?.content?.parts?.[0]?.text as string | undefined
+    return answer ? answer.trim() : 'I am sorry, I could not process that query. Please try again.'
+  } catch (err) {
+    return 'An error occurred while calling the copilot assistant. Please check your connection and try again.'
   }
 }
