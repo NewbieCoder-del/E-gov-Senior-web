@@ -147,7 +147,7 @@ export function AccessibilityProvider({ children }: { children: React.ReactNode 
     setSpeechTitle(title || 'Reading aloud')
     setSpeechState('playing')
     window.speechSynthesis.speak(utterance)
-  }, [voice])
+  }, [voice, language])
 
   const pause = useCallback(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis.speaking) {
