@@ -166,6 +166,7 @@ export async function explainEligibility(
   score: number,
   reasons: string[],
   caveats: string[],
+  language: 'en' | 'hi' | 'kn' = 'en',
 ): Promise<string> {
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY
   if (!apiKey) {
@@ -173,8 +174,11 @@ export async function explainEligibility(
   }
 
   const profileJson = JSON.stringify(profile || { age: 'unknown', state: 'unknown' })
+  const langName = language === 'hi' ? 'Hindi' : language === 'kn' ? 'Kannada' : 'English'
   const prompt = `Explain government service eligibility to a senior citizen in India in a simple, friendly, respectful, and direct manner.
 Do not use bullet points, markdown syntax, or headers. Use 2-3 short, clear sentences.
+
+CRITICAL: You MUST write the explanation strictly and natively in the ${langName} language. Do not use English words unless they are official scheme names (e.g. Ayushman Bharat, PM-KISAN, etc.).
 
 Context:
 - Citizen Profile: ${profileJson}
@@ -185,7 +189,7 @@ Context:
 - Mapped Qualify Reasons: ${reasons.join('; ')}
 - Mapped Caveats/Warnings: ${caveats.join('; ')}
 
-Task: Write a simple explanation paragraph summarizing why they qualify or what eligibility conditions are outstanding.`
+Task: Write a simple explanation paragraph summarizing why they qualify or what eligibility conditions are outstanding in ${langName}.`
 
   try {
     const response = await fetch(`${GEMINI_API_BASE}?key=${apiKey}`, {
@@ -221,6 +225,7 @@ export async function askCopilot(
     matchedSchemes: Array<{ scheme: { name: string; shortName: string }; score: number }>
     matchedPensions: Array<{ pension: { name: string; shortName: string }; score: number; isEligible: boolean }>
     matchedInsurances: Array<{ insurance: { name: string; shortName: string }; score: number; isEligible: boolean }>
+    language?: 'en' | 'hi' | 'kn'
   },
 ): Promise<string> {
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY
@@ -228,9 +233,12 @@ export async function askCopilot(
     return 'Copilot assistance is offline. Please check your network or API keys.'
   }
 
+  const langName = context.language === 'hi' ? 'Hindi' : context.language === 'kn' ? 'Kannada' : 'English'
   const systemInstructions = `You are the E-Gov Citizen Copilot, a helpful, respectful, and patient AI assistant designed for senior citizens in India.
 Use the provided local context as your source of truth. Always respond in simple, direct language in a few short sentences.
 Do not reference JSON structure or raw code. Address the user directly.
+
+CRITICAL: You MUST converse with the user and respond strictly and natively in the ${langName} language. Do not mix other languages. Keep official scheme names (like Ayushman Bharat, PM-KISAN, PMJJBY, etc.) in English, but speak and write the surrounding context in ${langName}.
 
 Citizen Context:
 - Profile: ${JSON.stringify(context.profile || {})}

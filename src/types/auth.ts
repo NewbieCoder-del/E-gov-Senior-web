@@ -5,6 +5,7 @@ export interface AuthUser {
   email: string
   fullName: string
   initials: string
+  preferredLanguage?: string
 }
 
 export interface AuthState {

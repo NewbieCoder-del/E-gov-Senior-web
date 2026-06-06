@@ -23,6 +23,7 @@ export function toAuthUser(user: User): AuthUser {
     email: user.email ?? '',
     fullName,
     initials,
+    preferredLanguage: user.user_metadata?.preferred_language as string | undefined,
   }
 }
 

@@ -10,6 +10,7 @@ import { INSURANCE, matchInsurance } from '../lib/insuranceMatcher'
 import { useAccessibility } from '../contexts/AccessibilityContext'
 import { useNavigate } from 'react-router-dom'
 import { getSpeechRecognition, isSpeechRecognitionSupported } from '../lib/speech'
+import { useLanguage } from '../contexts/LanguageContext'
 
 interface Message {
   id: string
@@ -18,23 +19,6 @@ interface Message {
   time: string
 }
 
-const initialMessages: Message[] = [
-  {
-    id: 'm0',
-    role: 'assistant',
-    content:
-      'Namaste! 🙏 I\'m your E-Gov Assistant. I can help you find government schemes, check document status, understand pension benefits, and more. How can I assist you today?',
-    time: 'Now',
-  },
-]
-
-const suggestions = [
-  'What schemes am I eligible for?',
-  'How do I check my pension status?',
-  'What documents do I need to upload?',
-  'How to apply for Ayushman Bharat?',
-]
-
 function formatTime() {
   return new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
 }
@@ -42,9 +26,17 @@ function formatTime() {
 export default function AssistantPage() {
   const { profile } = useProfile()
   const { speak } = useAccessibility()
+  const { t, language } = useLanguage()
   const navigate = useNavigate()
 
-  const [messages, setMessages] = useState<Message[]>(initialMessages)
+  const [messages, setMessages] = useState<Message[]>([
+    {
+      id: 'm0',
+      role: 'assistant',
+      content: t('assistant.welcome'),
+      time: 'Now',
+    }
+  ])
   const [input, setInput] = useState('')
   const [isTyping, setIsTyping] = useState(false)
   const [documents, setDocuments] = useState<Array<{ file_name: string; category: string }>>([])
@@ -57,6 +49,25 @@ export default function AssistantPage() {
   
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+
+  // Sync welcome message content when language changes
+  useEffect(() => {
+    setMessages((prev) =>
+      prev.map((msg) => {
+        if (msg.id === 'm0') {
+          return { ...msg, content: t('assistant.welcome') }
+        }
+        return msg
+      })
+    )
+  }, [language, t])
+
+  const suggestions = [
+    t('assistant.s1'),
+    t('assistant.s2'),
+    t('assistant.s3'),
+    t('assistant.s4'),
+  ]
 
   useEffect(() => {
     let active = true
@@ -97,7 +108,7 @@ export default function AssistantPage() {
 
     SpeechRec.continuous = false
     SpeechRec.interimResults = true
-    SpeechRec.lang = 'en-IN'
+    SpeechRec.lang = language === 'hi' ? 'hi-IN' : language === 'kn' ? 'kn-IN' : 'en-IN'
 
     SpeechRec.onstart = () => {
       setIsListening(true)
@@ -214,6 +225,7 @@ export default function AssistantPage() {
         matchedSchemes: matchedSchemes.map(m => ({ scheme: { name: m.scheme.name, shortName: m.scheme.shortName }, score: m.score })),
         matchedPensions: matchedPensions.map(m => ({ pension: { name: m.pension.name, shortName: m.pension.shortName }, score: m.score, isEligible: m.isEligible })),
         matchedInsurances: matchedInsurances.map(m => ({ insurance: { name: m.insurance.name, shortName: m.insurance.shortName }, score: m.score, isEligible: m.isEligible })),
+        language,
       }
 
       const replyText = await askCopilot(trimmed, history, context)
@@ -229,7 +241,7 @@ export default function AssistantPage() {
       setMessages((prev) => [...prev, reply])
       
       // Auto read response aloud
-      speak(finalReply, 'Copilot Response')
+      speak(finalReply, t('common.readAloud'))
     } catch (err) {
       const reply: Message = {
         id: `m${Date.now() + 1}`,
@@ -238,7 +250,7 @@ export default function AssistantPage() {
         time: formatTime(),
       }
       setMessages((prev) => [...prev, reply])
-      speak(reply.content, 'Copilot Response')
+      speak(reply.content, t('common.readAloud'))
     } finally {
       setIsTyping(false)
     }
@@ -256,7 +268,7 @@ export default function AssistantPage() {
       {/* Info banner */}
       <div className="assistant-banner">
         <Sparkles size={18} aria-hidden="true" />
-        <p>Your AI Citizen Copilot is active. Click the microphone to ask questions or navigate the site using your voice.</p>
+        <p>{t('assistant.banner')}</p>
       </div>
 
       {/* Chat window */}
@@ -279,11 +291,11 @@ export default function AssistantPage() {
                 {msg.role === 'assistant' && (
                   <button
                     type="button"
-                    onClick={() => speak(msg.content, 'Copilot Response')}
+                    onClick={() => speak(msg.content, t('common.readAloud'))}
                     className="btn btn--sm btn--ghost message-speak-btn"
                     style={{ padding: '0.2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#7C3AED', border: 'none', background: 'none', cursor: 'pointer' }}
-                    title="Read aloud"
-                    aria-label="Read this message aloud"
+                    title={t('common.readAloud')}
+                    aria-label={t('common.readAloud')}
                   >
                     <Volume2 size={16} />
                   </button>
@@ -295,7 +307,7 @@ export default function AssistantPage() {
         ))}
 
         {isTyping && (
-          <div className="chat-message chat-message--assistant" aria-live="polite" aria-label="Assistant is typing">
+          <div className="chat-message chat-message--assistant" aria-live="polite" aria-label={t('assistant.typing')}>
             <span className="chat-message__avatar chat-message__avatar--assistant" aria-hidden="true">
               <Bot size={16} />
             </span>
@@ -313,7 +325,7 @@ export default function AssistantPage() {
       {/* Transcript preview or error alerts */}
       {isListening && transcriptPreview && (
         <div className="transcript-preview" style={{ padding: '0.5rem 1rem', background: '#F1F5F9', borderLeft: '3px solid #7C3AED', fontSize: '0.85rem', color: '#475569', borderRadius: '4px', margin: '0.5rem 0' }}>
-          <p style={{ margin: 0, fontWeight: 'bold', fontSize: '0.75rem', textTransform: 'uppercase', color: '#64748B' }}>Listening…</p>
+          <p style={{ margin: 0, fontWeight: 'bold', fontSize: '0.75rem', textTransform: 'uppercase', color: '#64748B' }}>{t('assistant.listening')}</p>
           <p style={{ margin: '0.2rem 0 0' }}>"{transcriptPreview}"</p>
         </div>
       )}
@@ -364,7 +376,7 @@ export default function AssistantPage() {
             onClick={startListening}
             className="btn btn--outline mic-btn"
             style={{ borderRadius: '50%', minWidth: '46px', minHeight: '46px', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--color-border)', padding: 0 }}
-            aria-label="Start Listening"
+            aria-label={t('assistant.speakBtn')}
           >
             <Mic size={18} />
           </button>
@@ -376,7 +388,7 @@ export default function AssistantPage() {
             id="chat-input"
             ref={inputRef}
             type="text"
-            placeholder="Ask me anything about government services…"
+            placeholder={t('assistant.typePlaceholder')}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             className="chat-input-field__input"
@@ -388,7 +400,7 @@ export default function AssistantPage() {
           type="submit"
           className="btn btn--primary chat-send-btn"
           disabled={!input.trim()}
-          aria-label="Send message"
+          aria-label={t('assistant.sendBtn')}
           id="chat-send"
           style={{ minWidth: '46px', minHeight: '46px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
         >

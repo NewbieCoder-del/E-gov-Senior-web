@@ -19,6 +19,7 @@ import {
 import { Link } from 'react-router-dom'
 import { useProfile } from '../contexts/ProfileContext'
 import { useAccessibility } from '../contexts/AccessibilityContext'
+import { useLanguage } from '../contexts/LanguageContext'
 import { SCHEMES } from '../data/schemes'
 import {
   matchSchemes,
@@ -80,6 +81,7 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
   const { scheme, score, reasons, caveats } = matched
   const { profile } = useProfile()
   const { speak } = useAccessibility()
+  const { t } = useLanguage()
   const [expanded, setExpanded] = useState(false)
   const [explanation, setExplanation] = useState('')
   const [loadingExpl, setLoadingExpl] = useState(false)
@@ -115,7 +117,7 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
         </div>
         <div className="scheme-card__header-badges">
           <span className={`scheme-level-badge scheme-level-badge--${scheme.level.toLowerCase()}`}>
-            {scheme.level}
+            {scheme.level === 'Central' ? t('schemes.central', { defaultValue: 'Central' }) : t('schemes.state', { defaultValue: 'State' })}
           </span>
           <span className={`scheme-score-pill ${colorClass}`} aria-label={`Score ${score}%`}>
             <Star size={11} aria-hidden="true" />
@@ -135,14 +137,14 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
       <div className="scheme-score-section">
         <div className="scheme-score-section__label">
           <span className={`scheme-score-label ${colorClass}`}>{label}</span>
-          <span className="scheme-score-section__pct">{score}% match</span>
+          <span className="scheme-score-section__pct">{score}% {t('schemes.match', { defaultValue: 'match' })}</span>
         </div>
         <ScoreBar score={score} colorClass={colorClass} />
       </div>
 
       {/* Why you qualify */}
       {reasons.length > 0 && (
-        <ul className="reason-list" aria-label="Why you qualify">
+        <ul className="reason-list" aria-label={t('common.qualifyReason')}>
           {reasons.slice(0, 3).map((r, i) => (
             <li key={i} className="reason-list__item">
               <CheckCircle size={13} className="reason-list__icon" aria-hidden="true" />
@@ -154,7 +156,7 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
 
       {/* Caveats */}
       {caveats.length > 0 && (
-        <ul className="caveat-list" aria-label="Conditions to check">
+        <ul className="caveat-list" aria-label={t('common.conditions')}>
           {caveats.slice(0, 2).map((c, i) => (
             <li key={i} className="caveat-list__item">
               <Info size={12} className="caveat-list__icon" aria-hidden="true" />
@@ -167,7 +169,7 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
       {/* Expandable benefits */}
       {expanded && (
         <div className="scheme-benefits" id={`benefits-${scheme.id}`}>
-          <p className="scheme-benefits__title">Benefits</p>
+          <p className="scheme-benefits__title">{t('common.viewBenefits').replace('View ', '')}</p>
           <ul className="scheme-benefits__list">
             {scheme.benefits.map((b, i) => (
               <li key={i} className="scheme-benefits__item">
@@ -180,7 +182,7 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
             !scheme.eligibility.targetStates.includes('All') && (
               <p className="scheme-state-note">
                 <MapPin size={12} aria-hidden="true" />
-                Available in: {scheme.eligibility.targetStates.join(', ')}
+                {t('schemes.availableIn', { defaultValue: 'Available in:' })} {scheme.eligibility.targetStates.join(', ')}
               </p>
             )}
         </div>
@@ -191,7 +193,7 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
         <div className="scheme-ai-explanation" style={{ padding: '0.8rem 1rem', background: '#F8FAFC', borderLeft: '3px solid #7C3AED', borderRadius: '0.5rem', fontSize: '0.82rem', color: '#475569', lineHeight: '1.4', margin: '0.5rem 0' }}>
           <p style={{ margin: 0, fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#1E293B', marginBottom: '0.25rem' }}>
             <Sparkles size={13} style={{ color: '#7C3AED' }} />
-            Copilot Explanation:
+            {t('schemes.copilotExplanation', { defaultValue: 'Copilot Explanation:' })}
           </p>
           <p style={{ margin: 0 }}>{explanation}</p>
         </div>
@@ -199,7 +201,7 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
       {loadingExpl && (
         <div className="scheme-ai-explanation-loading" style={{ padding: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem', color: '#64748B' }}>
           <Loader2 size={14} className="spin" />
-          Copilot is writing explanation…
+          {t('schemes.copilotWriting', { defaultValue: 'Copilot is writing explanation…' })}
         </div>
       )}
 
@@ -213,7 +215,7 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
           id={`expand-${scheme.id}`}
           aria-controls={`benefits-${scheme.id}`}
         >
-          {expanded ? 'Hide Details' : 'View Benefits'}
+          {expanded ? t('common.hideDetails') : t('common.viewBenefits')}
           <ChevronRight
             size={14}
             aria-hidden="true"
@@ -228,7 +230,7 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
           style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
         >
           <Volume2 size={12} style={{ color: '#7C3AED' }} />
-          Read Aloud
+          {t('common.readAloud')}
         </button>
         <button
           type="button"
@@ -238,7 +240,7 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
           style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
         >
           <Sparkles size={12} style={{ color: '#7C3AED' }} />
-          {explanation ? 'Hide Explanation' : 'Explain with AI'}
+          {explanation ? t('common.hideExplanation') : t('common.explainWithAi')}
         </button>
         <a
           href={scheme.applyLink}
@@ -248,7 +250,7 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
           id={`apply-${scheme.id}`}
           aria-label={`Apply for ${scheme.name} — opens official government website`}
         >
-          Apply Now
+          {t('common.applyNow')}
           <ExternalLink size={13} aria-hidden="true" />
         </a>
       </div>
@@ -258,18 +260,19 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
 
 /* ── Incomplete Profile Banner ───────────────────────────── */
 function IncompleteBanner({ percent, missing }: { percent: number; missing: string[] }) {
+  const { t } = useLanguage()
   if (percent >= 60) return null
   return (
     <div className="incomplete-banner" role="alert">
       <AlertCircle size={18} className="incomplete-banner__icon" aria-hidden="true" />
       <div className="incomplete-banner__body">
-        <p className="incomplete-banner__title">Complete your profile for better matches</p>
+        <p className="incomplete-banner__title">{t('schemes.completeProfileBanner', { defaultValue: 'Complete your profile for better matches' })}</p>
         <p className="incomplete-banner__sub">
-          Missing: {missing.join(', ')} — adding these unlocks more personalised recommendations.
+          {t('schemes.missingNotice', { fields: missing.join(', '), defaultValue: 'Missing: {fields} — adding these unlocks more personalised recommendations.' })}
         </p>
       </div>
       <Link to="/profile" className="btn btn--outline incomplete-banner__btn" id="scheme-goto-profile">
-        Update Profile
+        {t('common.editProfile')}
         <ChevronRight size={14} aria-hidden="true" />
       </Link>
     </div>
@@ -279,6 +282,7 @@ function IncompleteBanner({ percent, missing }: { percent: number; missing: stri
 /* ── Main Page ───────────────────────────────────────────── */
 export default function SchemesPage() {
   const { profile, completion } = useProfile()
+  const { t } = useLanguage()
 
   const [search, setSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<SchemeCategory | 'All'>('All')
@@ -311,22 +315,22 @@ export default function SchemesPage() {
       {/* Page header */}
       <div className="page-header">
         <div>
-          <h2 className="page-header__title">Smart Scheme Finder</h2>
+          <h2 className="page-header__title">{t('dashboard.schemesTitle')}</h2>
           <p className="page-header__sub">
             {profile
-              ? `${schemeCount} schemes match your profile · ${highMatchCount} strong matches`
-              : 'Complete your profile to see personalised matches'}
+              ? t('schemes.subtitleMatched', { count: schemeCount, strong: highMatchCount, defaultValue: `${schemeCount} schemes match your profile · ${highMatchCount} strong matches` })
+              : t('dashboard.noMatches')}
           </p>
         </div>
         <div className="schemes-summary-badges">
           <span className="badge badge--blue">
             <Landmark size={12} aria-hidden="true" />
-            {schemeCount} Matched
+            {t('schemes.matchedBadge', { count: schemeCount, defaultValue: `${schemeCount} Matched` })}
           </span>
           {highMatchCount > 0 && (
             <span className="badge badge--success">
               <Star size={12} aria-hidden="true" />
-              {highMatchCount} Strong
+              {t('schemes.strongBadge', { count: highMatchCount, defaultValue: `${highMatchCount} Strong` })}
             </span>
           )}
         </div>
@@ -342,7 +346,7 @@ export default function SchemesPage() {
           <input
             id="scheme-search"
             type="search"
-            placeholder="Search schemes by name, ministry or category…"
+            placeholder={t('schemes.searchPlaceholder', { defaultValue: 'Search schemes by name, ministry or category…' })}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="search-field__input"
@@ -362,7 +366,10 @@ export default function SchemesPage() {
               aria-pressed={selectedLevel === lvl}
               id={`level-${lvl.toLowerCase()}`}
             >
-              {lvl}
+              {lvl === 'All'
+                ? t('common.all', { defaultValue: 'All' })
+                : (lvl === 'Central' ? t('schemes.central', { defaultValue: 'Central' }) : t('schemes.state', { defaultValue: 'State' }))
+              }
             </button>
           ))}
         </div>
@@ -377,7 +384,7 @@ export default function SchemesPage() {
           aria-pressed={selectedCategory === 'All'}
           id="cat-all"
         >
-          All Categories
+          {t('schemes.allCategories', { defaultValue: 'All Categories' })}
         </button>
         {CATEGORIES.map((cat) => (
           <button
@@ -396,8 +403,8 @@ export default function SchemesPage() {
       {/* Results count */}
       {(search || selectedCategory !== 'All' || selectedLevel !== 'All') && (
         <p className="schemes-result-count" role="status" aria-live="polite">
-          Showing <strong>{filtered.length}</strong> scheme{filtered.length !== 1 ? 's' : ''}
-          {search && ` for "${search}"`}
+          {t('schemes.showingResults', { count: filtered.length, defaultValue: `Showing ${filtered.length} schemes` })}
+          {search && t('schemes.forSearch', { search, defaultValue: ` for "${search}"` })}
         </p>
       )}
 
@@ -406,13 +413,13 @@ export default function SchemesPage() {
         <div className="empty-state schemes-empty" role="status">
           <Landmark size={52} aria-hidden="true" className="empty-state__icon" />
           <p className="empty-state__text" style={{ fontSize: '1.05rem', fontWeight: 700 }}>
-            No profile found
+            {t('profile.notSetUp')}
           </p>
           <p className="empty-state__text">
-            Set up your profile so we can match you to the right government schemes.
+            {t('schemes.noProfileSub', { defaultValue: 'Set up your profile so we can match you to the right government schemes.' })}
           </p>
           <Link to="/profile" className="btn btn--primary" id="scheme-setup-profile">
-            Set Up Profile
+            {t('profile.setUpBtn')}
             <ChevronRight size={16} aria-hidden="true" />
           </Link>
         </div>
@@ -422,7 +429,7 @@ export default function SchemesPage() {
       {profile && filtered.length === 0 && (
         <div className="empty-state" role="status">
           <Landmark size={48} aria-hidden="true" className="empty-state__icon" />
-          <p className="empty-state__text">No schemes match your current filters.</p>
+          <p className="empty-state__text">{t('schemes.noMatchFilters', { defaultValue: 'No schemes match your current filters.' })}</p>
           <button
             type="button"
             className="btn btn--outline"
@@ -433,7 +440,7 @@ export default function SchemesPage() {
               setSelectedLevel('All')
             }}
           >
-            Clear Filters
+            {t('documents.clearFilters', { defaultValue: 'Clear Filters' })}
           </button>
         </div>
       )}
@@ -452,11 +459,10 @@ export default function SchemesPage() {
           {/* Footer note */}
           <p className="schemes-footer-note">
             <Info size={13} aria-hidden="true" />
-            All schemes sourced from official Government of India portals. Click "Apply Now" to
-            visit the official website.
+            {t('common.sourceInfo')}
             {' '}
             <Users size={13} aria-hidden="true" style={{ marginLeft: 4 }} />
-            Eligibility matching is based on your profile — keep it updated for accurate results.
+            {t('schemes.footerMatchingNote', { defaultValue: 'Eligibility matching is based on your profile — keep it updated for accurate results.' })}
           </p>
         </>
       )}

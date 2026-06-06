@@ -1,12 +1,15 @@
 import { NavLink } from 'react-router-dom'
 import { navItems } from '../config/navigation'
 import { Shield, ChevronRight } from 'lucide-react'
+import { useLanguage } from '../contexts/LanguageContext'
 
 interface SidebarProps {
   collapsed?: boolean
 }
 
 export function Sidebar({ collapsed = false }: SidebarProps) {
+  const { t } = useLanguage()
+
   return (
     <aside
       id="sidebar"
@@ -35,6 +38,7 @@ export function Sidebar({ collapsed = false }: SidebarProps) {
         <ul role="list" className="sidebar__nav-list">
           {navItems.map((item) => {
             const Icon = item.icon
+            const translatedLabel = t(`nav.${item.id}`)
             return (
               <li key={item.id}>
                 <NavLink
@@ -43,15 +47,15 @@ export function Sidebar({ collapsed = false }: SidebarProps) {
                   className={({ isActive }) =>
                     `sidebar__nav-link ${isActive ? 'sidebar__nav-link--active' : ''}`
                   }
-                  aria-label={collapsed ? item.label : undefined}
-                  title={collapsed ? item.label : undefined}
+                  aria-label={collapsed ? translatedLabel : undefined}
+                  title={collapsed ? translatedLabel : undefined}
                 >
                   <span className="sidebar__nav-icon" aria-hidden="true">
                     <Icon size={20} strokeWidth={1.8} />
                   </span>
                   {!collapsed && (
                     <>
-                      <span className="sidebar__nav-label">{item.label}</span>
+                      <span className="sidebar__nav-label">{translatedLabel}</span>
                       <span className="sidebar__nav-arrow" aria-hidden="true">
                         <ChevronRight size={14} />
                       </span>

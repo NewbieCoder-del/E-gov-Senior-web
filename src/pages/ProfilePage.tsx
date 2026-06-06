@@ -18,6 +18,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useProfile } from '../contexts/ProfileContext'
+import { useLanguage } from '../contexts/LanguageContext'
 import { INDIAN_STATES, GENDER_OPTIONS, OCCUPATION_OPTIONS, EMPTY_PROFILE } from '../types/profile'
 import type { CitizenProfile } from '../types/profile'
 import type { SuggestionComparisonRow } from '../types/suggestions'
@@ -29,22 +30,23 @@ interface FormErrors {
   state?: string
 }
 
-function validate(form: CitizenProfile): FormErrors {
+function validate(form: CitizenProfile, t: (path: string, params?: any) => string): FormErrors {
   const errors: FormErrors = {}
   if (!form.full_name?.trim() || form.full_name.trim().length < 2) {
-    errors.full_name = 'Full name is required (at least 2 characters).'
+    errors.full_name = t('profile.valName')
   }
   if (form.age === null || form.age < 1 || form.age > 120) {
-    errors.age = 'Age must be between 1 and 120.'
+    errors.age = t('profile.valAge')
   }
   if (!form.state) {
-    errors.state = 'State is required.'
+    errors.state = t('profile.valState')
   }
   return errors
 }
 
 /* ── OCR Paste Panel ────────────────────────────────────── */
 function OcrPastePanel() {
+  const { t } = useLanguage()
   const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState(false)
   const ocrText = sessionStorage.getItem('egov_last_ocr_text')
@@ -68,7 +70,7 @@ function OcrPastePanel() {
       >
         <span className="ocr-paste-panel__toggle-left">
           <ScanText size={16} aria-hidden="true" />
-          OCR text available — paste values manually
+          {t('profile.ocrTextAvail')}
         </span>
         {open ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
       </button>
@@ -77,16 +79,16 @@ function OcrPastePanel() {
         <div className="ocr-paste-panel__body">
           <div className="ocr-paste-panel__header">
             <p className="ocr-paste-panel__hint">
-              Read the text below and type the values into the form fields above.
+              {t('profile.ocrPasteHint')}
             </p>
             <button
               type="button"
               className="btn btn--sm btn--outline"
               onClick={handleCopy}
               id="ocr-paste-copy"
-              aria-label={copied ? 'Copied!' : 'Copy OCR text'}
+              aria-label={copied ? t('profile.copied') : t('profile.copyAll')}
             >
-              {copied ? 'Copied!' : 'Copy all'}
+              {copied ? t('profile.copied') : t('profile.copyAll')}
             </button>
           </div>
           <pre className="ocr-paste-panel__text" role="region" aria-label="OCR extracted text" tabIndex={0}>
@@ -102,6 +104,7 @@ function OcrPastePanel() {
 export default function ProfilePage() {
   const { user, signOut } = useAuth()
   const { profile, loading, error: profileError, completion, saveProfile, refresh, suggestions, setSuggestions } = useProfile()
+  const { t } = useLanguage()
   const navigate = useNavigate()
 
   const [editMode, setEditMode] = useState(false)
@@ -120,29 +123,29 @@ export default function ProfilePage() {
   const comparisonRows = useMemo<SuggestionComparisonRow[]>(() => {
     if (!suggestions || !profile) return []
 
-    const fields: Array<{ key: keyof CitizenProfile; label: string }> = [
-      { key: 'full_name', label: 'Full Name' },
-      { key: 'age', label: 'Age' },
-      { key: 'gender', label: 'Gender' },
-      { key: 'state', label: 'State' },
-      { key: 'occupation', label: 'Occupation' },
-      { key: 'is_disabled', label: 'Disability Status' },
-      { key: 'is_senior', label: 'Senior Citizen' },
+    const fields: Array<{ key: keyof CitizenProfile; labelKey: string }> = [
+      { key: 'full_name', labelKey: 'profile.fullName' },
+      { key: 'age', labelKey: 'profile.age' },
+      { key: 'gender', labelKey: 'profile.gender' },
+      { key: 'state', labelKey: 'profile.state' },
+      { key: 'occupation', labelKey: 'profile.occupation' },
+      { key: 'is_disabled', labelKey: 'profile.disability' },
+      { key: 'is_senior', labelKey: 'profile.senior' },
     ]
 
     return fields
-      .map(({ key, label }) => {
+      .map(({ key, labelKey }) => {
         const currentVal = profile[key]
         const suggestedVal = suggestions.extractedFields[key]
 
         let currentStr = '—'
-        if (currentVal === true) currentStr = 'Yes'
-        else if (currentVal === false) currentStr = 'No'
+        if (currentVal === true) currentStr = t('profile.yes')
+        else if (currentVal === false) currentStr = t('profile.no')
         else if (currentVal !== null && currentVal !== undefined) currentStr = String(currentVal)
 
         let suggestedStr = '—'
-        if (suggestedVal === true) suggestedStr = 'Yes'
-        else if (suggestedVal === false) suggestedStr = 'No'
+        if (suggestedVal === true) suggestedStr = t('profile.yes')
+        else if (suggestedVal === false) suggestedStr = t('profile.no')
         else if (suggestedVal !== null && suggestedVal !== undefined) suggestedStr = String(suggestedVal)
 
         let status: 'new' | 'changed' | 'identical' = 'identical'
@@ -156,7 +159,7 @@ export default function ProfilePage() {
 
         return {
           field: key,
-          label,
+          label: t(labelKey),
           currentValue: currentStr,
           suggestedValue: suggestedStr,
           rawSuggestedValue: suggestedVal ?? null,
@@ -165,7 +168,7 @@ export default function ProfilePage() {
         }
       })
       .filter((r) => r.status !== 'identical')
-  }, [suggestions, profile])
+  }, [suggestions, profile, t])
 
   // Reset accepted checkbox maps whenever suggestions load
   useEffect(() => {
@@ -193,7 +196,7 @@ export default function ProfilePage() {
     })
 
     if (changes.length === 0) {
-      setToast({ message: 'No suggestions selected to apply.', type: 'error' })
+      setToast({ message: t('profile.noSuggsSelected'), type: 'error' })
       setSaving(false)
       return
     }
@@ -207,16 +210,16 @@ export default function ProfilePage() {
       setAuditLogs(newLogs)
       sessionStorage.setItem('egov_profile_audit_logs', JSON.stringify(newLogs))
 
-      setToast({ message: `Applied ${changes.length} suggestions successfully!`, type: 'success' })
+      setToast({ message: t('profile.suggsApplied', { count: changes.length }), type: 'success' })
       setSuggestions(null)
     } else {
-      setToast({ message: result.error ?? 'Failed to apply suggestions.', type: 'error' })
+      setToast({ message: result.error ?? t('profile.saveError'), type: 'error' })
     }
   }
 
   const handleRejectAllSuggestions = () => {
     setSuggestions(null)
-    setToast({ message: 'Suggestions dismissed.', type: 'success' })
+    setToast({ message: t('profile.suggsDismissed'), type: 'success' })
   }
 
   /* Sync form from latest profile */
@@ -254,7 +257,7 @@ export default function ProfilePage() {
   }
 
   async function handleSave() {
-    const errs = validate(form)
+    const errs = validate(form, t)
     if (Object.keys(errs).length > 0) {
       setErrors(errs)
       return
@@ -264,9 +267,9 @@ export default function ProfilePage() {
     setSaving(false)
     if (result.success) {
       setEditMode(false)
-      setToast({ message: 'Profile saved successfully!', type: 'success' })
+      setToast({ message: t('profile.saveSuccess'), type: 'success' })
     } else {
-      setToast({ message: result.error ?? 'Failed to save profile. Please try again.', type: 'error' })
+      setToast({ message: result.error ?? t('profile.saveError'), type: 'error' })
     }
   }
 
@@ -314,7 +317,7 @@ export default function ProfilePage() {
               </span>
             )}
             {profile?.is_senior && (
-              <span className="badge badge--blue">Senior Citizen</span>
+              <span className="badge badge--blue">{t('profile.senior')}</span>
             )}
           </div>
         </div>
@@ -339,10 +342,10 @@ export default function ProfilePage() {
             className="btn btn--outline profile-edit-btn"
             id="edit-profile-btn"
             onClick={handleEdit}
-            aria-label="Edit profile"
+            aria-label={t('common.editProfile')}
           >
             <Edit3 size={16} aria-hidden="true" />
-            Edit Profile
+            {t('common.editProfile')}
           </button>
         )}
       </div>
@@ -351,7 +354,7 @@ export default function ProfilePage() {
       {loading && (
         <div className="profile-loading" role="status" aria-live="polite">
           <Loader2 size={22} className="spin" aria-hidden="true" />
-          Loading profile…
+          {t('profile.loading')}
         </div>
       )}
 
@@ -360,25 +363,25 @@ export default function ProfilePage() {
         <div className="vault-error animate-fade-in-up" role="alert" style={{ marginBottom: '1.5rem' }}>
           <AlertCircle size={20} aria-hidden="true" />
           <div>
-            <p><strong>Could not load profile.</strong></p>
+            <p><strong>{t('profile.loadError')}</strong></p>
             <p className="vault-error__sub">{profileError}</p>
           </div>
           <button type="button" className="btn btn--outline" onClick={refresh} id="profile-retry-btn">
-            <RefreshCw size={16} aria-hidden="true" /> Retry
+            <RefreshCw size={16} aria-hidden="true" /> {t('common.retry')}
           </button>
         </div>
       )}
 
       {/* ── Profile Suggestions Widget ────────────────────── */}
       {suggestions && !editMode && !loading && comparisonRows.length > 0 && (
-        <div className="profile-suggestions-panel animate-fade-in-up" role="region" aria-label="AI Profile Suggestions" style={{ marginBottom: '1.5rem' }}>
+        <div className="profile-suggestions-panel animate-fade-in-up" role="region" aria-label={t('profile.aiSuggestions')} style={{ marginBottom: '1.5rem' }}>
           <div className="profile-suggestions-panel__header">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <Sparkles className="icon--purple animate-pulse" size={20} aria-hidden="true" style={{ color: '#7C3AED' }} />
               <div>
-                <h3 className="panel-title" style={{ margin: 0 }}>AI Profile Suggestions</h3>
+                <h3 className="panel-title" style={{ margin: 0 }}>{t('profile.aiSuggestions')}</h3>
                 <p className="panel-subtitle" style={{ fontSize: '0.78rem', color: '#64748B', margin: '0.15rem 0 0' }}>
-                  Extracted from: <strong>{suggestions.sourceDocName} ({suggestions.docType})</strong>
+                  {t('profile.extractedFrom', { source: `${suggestions.sourceDocName} (${suggestions.docType})` })}
                 </p>
               </div>
             </div>
@@ -389,7 +392,7 @@ export default function ProfilePage() {
               id="dismiss-suggestions-btn"
               style={{ color: '#64748B' }}
             >
-              <X size={14} aria-hidden="true" /> Ignore All
+              <X size={14} aria-hidden="true" /> {t('profile.ignoreAll')}
             </button>
           </div>
 
@@ -397,11 +400,11 @@ export default function ProfilePage() {
             <table className="profile-suggestions-table" style={{ width: '100%', borderCollapse: 'collapse', marginTop: '1rem' }}>
               <thead>
                 <tr style={{ textAlign: 'left', borderBottom: '2px solid var(--color-border)' }}>
-                  <th scope="col" style={{ padding: '0.5rem', width: '40px' }}>Apply</th>
-                  <th scope="col" style={{ padding: '0.5rem' }}>Detail Field</th>
-                  <th scope="col" style={{ padding: '0.5rem' }}>Your Current Value</th>
-                  <th scope="col" style={{ padding: '0.5rem' }}>AI Suggested Value</th>
-                  <th scope="col" style={{ padding: '0.5rem' }}>Type</th>
+                  <th scope="col" style={{ padding: '0.5rem', width: '40px' }}>{t('profile.apply')}</th>
+                  <th scope="col" style={{ padding: '0.5rem' }}>{t('profile.detailField')}</th>
+                  <th scope="col" style={{ padding: '0.5rem' }}>{t('profile.currentVal')}</th>
+                  <th scope="col" style={{ padding: '0.5rem' }}>{t('profile.suggestedVal')}</th>
+                  <th scope="col" style={{ padding: '0.5rem' }}>{t('profile.type')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -428,7 +431,7 @@ export default function ProfilePage() {
                     </td>
                     <td style={{ padding: '0.6rem 0.5rem' }}>
                       <span className={`badge ${row.status === 'new' ? 'badge--success' : 'badge--blue'}`} style={{ fontSize: '0.6rem', padding: '0.15rem 0.4rem' }}>
-                        {row.status === 'new' ? 'New Detail' : 'Correction'}
+                        {row.status === 'new' ? t('profile.newDetail') : t('profile.correction')}
                       </span>
                     </td>
                   </tr>
@@ -444,7 +447,7 @@ export default function ProfilePage() {
               onClick={handleRejectAllSuggestions}
               id="profile-reject-suggs"
             >
-              Discard suggestions
+              {t('profile.discardSuggs')}
             </button>
             <button
               type="button"
@@ -453,7 +456,7 @@ export default function ProfilePage() {
               id="profile-apply-suggs"
               disabled={saving}
             >
-              {saving ? 'Applying updates…' : 'Apply Selected Suggestions'}
+              {saving ? t('profile.applyingSuggs') : t('profile.applySuggs')}
             </button>
           </div>
         </div>
@@ -462,45 +465,45 @@ export default function ProfilePage() {
       {/* ── View Mode ──────────────────────────────────────── */}
       {!editMode && !loading && !profileError && (
         <section className="info-panel animate-fade-in-up" aria-labelledby="profile-details-heading">
-          <h3 id="profile-details-heading" className="panel-title">Citizen Profile</h3>
+          <h3 id="profile-details-heading" className="panel-title">{t('profile.title')}</h3>
 
           {!profile ? (
             <div className="profile-empty-notice" role="status">
               <User size={32} aria-hidden="true" className="profile-empty-notice__icon" />
-              <p>Your profile is not set up yet.</p>
+              <p>{t('profile.notSetUp')}</p>
               <button
                 type="button"
                 className="btn btn--primary"
                 onClick={handleEdit}
                 id="setup-profile-btn"
               >
-                Set Up Profile
+                {t('profile.setUpBtn')}
               </button>
             </div>
           ) : (
             <dl className="detail-list">
               <div className="detail-row">
-                <dt>Full Name</dt>
+                <dt>{t('profile.fullName')}</dt>
                 <dd>{profile.full_name ?? '—'}</dd>
               </div>
               <div className="detail-row">
-                <dt>Age</dt>
+                <dt>{t('profile.age')}</dt>
                 <dd>{profile.age ?? '—'}</dd>
               </div>
               <div className="detail-row">
-                <dt>Gender</dt>
+                <dt>{t('profile.gender')}</dt>
                 <dd>{profile.gender ?? '—'}</dd>
               </div>
               <div className="detail-row">
-                <dt>State</dt>
+                <dt>{t('profile.state')}</dt>
                 <dd>{profile.state ?? '—'}</dd>
               </div>
               <div className="detail-row">
-                <dt>Occupation</dt>
+                <dt>{t('profile.occupation')}</dt>
                 <dd>{profile.occupation ?? '—'}</dd>
               </div>
               <div className="detail-row">
-                <dt>Annual Income</dt>
+                <dt>{t('profile.annualIncome')}</dt>
                 <dd>
                   {profile.annual_income !== null
                     ? `₹${profile.annual_income.toLocaleString('en-IN')}`
@@ -508,22 +511,22 @@ export default function ProfilePage() {
                 </dd>
               </div>
               <div className="detail-row">
-                <dt>Disability Status</dt>
+                <dt>{t('profile.disability')}</dt>
                 <dd>
                   {profile.is_disabled ? (
-                    <span className="badge badge--blue">Yes</span>
+                    <span className="badge badge--blue">{t('profile.yes')}</span>
                   ) : (
-                    'No'
+                    t('profile.no')
                   )}
                 </dd>
               </div>
               <div className="detail-row">
-                <dt>Senior Citizen</dt>
+                <dt>{t('profile.senior')}</dt>
                 <dd>
                   {profile.is_senior ? (
-                    <span className="badge badge--blue">Yes</span>
+                    <span className="badge badge--blue">{t('profile.yes')}</span>
                   ) : (
-                    'No'
+                    t('profile.no')
                   )}
                 </dd>
               </div>
@@ -535,13 +538,13 @@ export default function ProfilePage() {
       {/* ── Edit Mode ──────────────────────────────────────── */}
       {editMode && !loading && (
         <section className="info-panel animate-fade-in-up" aria-labelledby="edit-profile-heading">
-          <h3 id="edit-profile-heading" className="panel-title">Edit Profile</h3>
+          <h3 id="edit-profile-heading" className="panel-title">{t('profile.editTitle')}</h3>
 
           <div className="profile-form">
             {/* Full Name */}
             <div className="form-field">
               <label htmlFor="pf-name" className="form-label">
-                Full Name <span className="form-required" aria-hidden="true">*</span>
+                {t('profile.fullName')} <span className="form-required" aria-hidden="true">*</span>
               </label>
               <input
                 id="pf-name"
@@ -562,7 +565,7 @@ export default function ProfilePage() {
             {/* Age */}
             <div className="form-field">
               <label htmlFor="pf-age" className="form-label">
-                Age <span className="form-required" aria-hidden="true">*</span>
+                {t('profile.age')} <span className="form-required" aria-hidden="true">*</span>
               </label>
               <input
                 id="pf-age"
@@ -583,14 +586,14 @@ export default function ProfilePage() {
 
             {/* Gender */}
             <div className="form-field">
-              <label htmlFor="pf-gender" className="form-label">Gender</label>
+              <label htmlFor="pf-gender" className="form-label">{t('profile.gender')}</label>
               <select
                 id="pf-gender"
                 className="form-select"
                 value={form.gender ?? ''}
                 onChange={(e) => setField('gender', e.target.value || null)}
               >
-                <option value="">Select gender</option>
+                <option value="">{t('profile.selectGender')}</option>
                 {GENDER_OPTIONS.map((g) => (
                   <option key={g} value={g}>{g}</option>
                 ))}
@@ -600,7 +603,7 @@ export default function ProfilePage() {
             {/* State */}
             <div className="form-field">
               <label htmlFor="pf-state" className="form-label">
-                State / UT <span className="form-required" aria-hidden="true">*</span>
+                {t('profile.state')} <span className="form-required" aria-hidden="true">*</span>
               </label>
               <select
                 id="pf-state"
@@ -610,7 +613,7 @@ export default function ProfilePage() {
                 aria-required="true"
                 aria-describedby={errors.state ? 'pf-state-err' : undefined}
               >
-                <option value="">Select state</option>
+                <option value="">{t('profile.selectState')}</option>
                 {INDIAN_STATES.map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
@@ -622,14 +625,14 @@ export default function ProfilePage() {
 
             {/* Occupation */}
             <div className="form-field">
-              <label htmlFor="pf-occupation" className="form-label">Occupation</label>
+              <label htmlFor="pf-occupation" className="form-label">{t('profile.occupation')}</label>
               <select
                 id="pf-occupation"
                 className="form-select"
                 value={form.occupation ?? ''}
                 onChange={(e) => setField('occupation', e.target.value || null)}
               >
-                <option value="">Select occupation</option>
+                <option value="">{t('profile.selectOccupation')}</option>
                 {OCCUPATION_OPTIONS.map((o) => (
                   <option key={o} value={o}>{o}</option>
                 ))}
@@ -638,7 +641,7 @@ export default function ProfilePage() {
 
             {/* Annual Income */}
             <div className="form-field">
-              <label htmlFor="pf-income" className="form-label">Annual Income (₹)</label>
+              <label htmlFor="pf-income" className="form-label">{t('profile.annualIncome')}</label>
               <input
                 id="pf-income"
                 type="number"
@@ -656,8 +659,8 @@ export default function ProfilePage() {
             <div className="profile-toggles">
               <label className="toggle-field" htmlFor="pf-disabled">
                 <div className="toggle-field__body">
-                  <span className="toggle-field__label">Person with Disability</span>
-                  <span className="toggle-field__sub">Eligible for disability-specific schemes</span>
+                  <span className="toggle-field__label">{t('profile.disability')}</span>
+                  <span className="toggle-field__sub">{t('profile.disabilitySub')}</span>
                 </div>
                 <button
                   id="pf-disabled"
@@ -668,14 +671,14 @@ export default function ProfilePage() {
                   onClick={() => setField('is_disabled', !form.is_disabled)}
                 >
                   <span className="toggle-switch__thumb" aria-hidden="true" />
-                  <span className="sr-only">{form.is_disabled ? 'Yes' : 'No'}</span>
+                  <span className="sr-only">{form.is_disabled ? t('profile.yes') : t('profile.no')}</span>
                 </button>
               </label>
 
               <label className="toggle-field" htmlFor="pf-senior">
                 <div className="toggle-field__body">
-                  <span className="toggle-field__label">Senior Citizen (60+)</span>
-                  <span className="toggle-field__sub">Eligible for senior citizen benefits</span>
+                  <span className="toggle-field__label">{t('profile.senior')}</span>
+                  <span className="toggle-field__sub">{t('profile.seniorSub')}</span>
                 </div>
                 <button
                   id="pf-senior"
@@ -686,7 +689,7 @@ export default function ProfilePage() {
                   onClick={() => setField('is_senior', !form.is_senior)}
                 >
                   <span className="toggle-switch__thumb" aria-hidden="true" />
-                  <span className="sr-only">{form.is_senior ? 'Yes' : 'No'}</span>
+                  <span className="sr-only">{form.is_senior ? t('profile.yes') : t('profile.no')}</span>
                 </button>
               </label>
             </div>
@@ -694,7 +697,7 @@ export default function ProfilePage() {
             {/* OCR Paste Panel — shown only if OCR text is in session */}
             <OcrPastePanel />
 
-            {/* Form actions */}
+             {/* Form actions */}
             <div className="profile-form__actions">
               <button
                 type="button"
@@ -704,7 +707,7 @@ export default function ProfilePage() {
                 disabled={saving}
               >
                 <X size={16} aria-hidden="true" />
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
@@ -715,8 +718,8 @@ export default function ProfilePage() {
                 aria-busy={saving}
               >
                 {saving
-                  ? <><Loader2 size={16} className="spin" aria-hidden="true" /> Saving…</>
-                  : <><Save size={16} aria-hidden="true" /> Save Profile</>
+                  ? <><Loader2 size={16} className="spin" aria-hidden="true" /> {t('profile.saving')}</>
+                  : <><Save size={16} aria-hidden="true" /> {t('common.saveProfile')}</>
                 }
               </button>
             </div>
@@ -729,9 +732,7 @@ export default function ProfilePage() {
         <div className="profile-missing-notice" role="status">
           <CheckCircle size={16} aria-hidden="true" />
           <p>
-            Complete your profile to unlock scheme recommendations.
-            Missing: <strong>{completion.missingLabels.join(', ')}</strong>
-            {completion.missingLabels.length < (completion.totalFields - completion.filledFields) && '…'}
+            {t('profile.missingFields', { fields: completion.missingLabels.join(', ') })}
           </p>
         </div>
       )}
@@ -740,7 +741,7 @@ export default function ProfilePage() {
       {!editMode && !loading && auditLogs.length > 0 && (
         <section className="info-panel animate-fade-in-up" aria-labelledby="audit-logs-heading" style={{ marginTop: '1.5rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-            <h3 id="audit-logs-heading" className="panel-title" style={{ margin: 0 }}>AI Profile Update Logs</h3>
+            <h3 id="audit-logs-heading" className="panel-title" style={{ margin: 0 }}>{t('profile.auditLogsTitle')}</h3>
             <button
               type="button"
               className="btn btn--sm btn--outline"
@@ -750,7 +751,7 @@ export default function ProfilePage() {
               }}
               id="clear-audit-logs"
             >
-              Clear Logs
+              {t('profile.clearLogs')}
             </button>
           </div>
           <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -776,8 +777,8 @@ export default function ProfilePage() {
             aria-busy={signingOut}
           >
             {signingOut
-              ? <><Loader2 size={18} className="spin" aria-hidden="true" /> Signing out…</>
-              : <><LogOut size={18} aria-hidden="true" /> Sign Out</>
+              ? <><Loader2 size={18} className="spin" aria-hidden="true" /> {t('profile.signingOut')}</>
+              : <><LogOut size={18} aria-hidden="true" /> {t('common.signOut')}</>
             }
           </button>
         </div>

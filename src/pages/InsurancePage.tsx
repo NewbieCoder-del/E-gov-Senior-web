@@ -19,6 +19,7 @@ import {
 import { Link } from 'react-router-dom'
 import { useProfile } from '../contexts/ProfileContext'
 import { useAccessibility } from '../contexts/AccessibilityContext'
+import { useLanguage } from '../contexts/LanguageContext'
 import {
   INSURANCE,
   matchInsurance,
@@ -51,18 +52,21 @@ function ScoreBar({ score }: { score: number }) {
 
 /* ── Incomplete Profile Banner ───────────────────────────── */
 function IncompleteBanner({ percent, missing }: { percent: number; missing: string[] }) {
+  const { t } = useLanguage()
   if (percent >= 60) return null
   return (
     <div className="incomplete-banner" role="alert">
       <AlertCircle size={18} className="incomplete-banner__icon" aria-hidden="true" />
       <div className="incomplete-banner__body">
-        <p className="incomplete-banner__title">Complete your profile for accurate insurance matching</p>
+        <p className="incomplete-banner__title">
+          {t('insurance.completeProfileBanner', { defaultValue: 'Complete your profile for accurate insurance matching' })}
+        </p>
         <p className="incomplete-banner__sub">
-          Missing: {missing.join(', ')} — these fields determine insurance eligibility.
+          {t('insurance.missingNotice', { fields: missing.join(', '), defaultValue: 'Missing: {fields} — these fields determine insurance eligibility.' })}
         </p>
       </div>
       <Link to="/profile" className="btn btn--outline incomplete-banner__btn" id="insurance-goto-profile">
-        Update Profile
+        {t('common.editProfile', { defaultValue: 'Update Profile' })}
         <ChevronRight size={14} aria-hidden="true" />
       </Link>
     </div>
@@ -74,6 +78,7 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
   const { insurance, score, reasons, caveats, isEligible } = matched
   const { profile } = useProfile()
   const { speak } = useAccessibility()
+  const { t } = useLanguage()
   const [showDocs, setShowDocs] = useState(false)
   const [explanation, setExplanation] = useState('')
   const [loadingExpl, setLoadingExpl] = useState(false)
@@ -118,7 +123,7 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
           {isEligible && (
             <span className="badge badge--success" role="status">
               <CheckCircle size={12} aria-hidden="true" />
-              Eligible
+              {t('common.eligible')}
             </span>
           )}
         </div>
@@ -138,9 +143,9 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
       <div className="insurance-benefit-box" aria-label="Insurance benefits">
         <ShieldCheck size={16} className="insurance-benefit-box__icon" aria-hidden="true" />
         <div>
-          <p className="insurance-benefit-box__label">Coverage Amount</p>
+          <p className="insurance-benefit-box__label">{t('common.coverageAmount')}</p>
           <p className="insurance-benefit-box__amount">{insurance.coverageAmount}</p>
-          <p className="insurance-benefit-box__premium">Premium: {insurance.premium}</p>
+          <p className="insurance-benefit-box__premium">{t('common.premium')}: {insurance.premium}</p>
         </div>
       </div>
 
@@ -148,14 +153,14 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
       <div className="scheme-score-section">
         <div className="scheme-score-section__label">
           <span className={`scheme-score-label ${cc}`}>{label}</span>
-          <span className="scheme-score-section__pct">{score}% match</span>
+          <span className="scheme-score-section__pct">{score}% {t('schemes.match', { defaultValue: 'match' })}</span>
         </div>
         <ScoreBar score={score} />
       </div>
 
       {/* Why you qualify */}
       {reasons.length > 0 && (
-        <ul className="reason-list" aria-label="Why you qualify">
+        <ul className="reason-list" aria-label={t('common.qualifyReason')}>
           {reasons.slice(0, 3).map((r, i) => (
             <li key={i} className="reason-list__item">
               <CheckCircle size={13} className="reason-list__icon" aria-hidden="true" />
@@ -167,7 +172,7 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
 
       {/* Caveats */}
       {caveats.length > 0 && (
-        <ul className="caveat-list" aria-label="Conditions to verify">
+        <ul className="caveat-list" aria-label={t('common.conditions')}>
           {caveats.map((c, i) => (
             <li key={i} className="caveat-list__item">
               <Info size={12} className="caveat-list__icon" aria-hidden="true" />
@@ -182,7 +187,7 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
         <div className="insurance-docs" id={`docs-${insurance.id}`}>
           <p className="insurance-docs__title">
             <FileText size={13} aria-hidden="true" />
-            Required Documents
+            {t('common.requiredDocs')}
           </p>
           <ul className="insurance-docs__list">
             {insurance.documents.map((doc, i) => (
@@ -195,7 +200,7 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
           {insurance.helpline && (
             <p className="insurance-helpline">
               <Phone size={12} aria-hidden="true" />
-              Helpline: <strong>{insurance.helpline}</strong>
+              {t('insurance.helpline', { helpline: insurance.helpline, defaultValue: `Helpline: ${insurance.helpline}` })}
             </p>
           )}
         </div>
@@ -206,7 +211,7 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
         <div className="scheme-ai-explanation" style={{ padding: '0.8rem 1rem', background: '#F8FAFC', borderLeft: '3px solid #7C3AED', borderRadius: '0.5rem', fontSize: '0.82rem', color: '#475569', lineHeight: '1.4', margin: '0.5rem 0' }}>
           <p style={{ margin: 0, fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#1E293B', marginBottom: '0.25rem' }}>
             <Sparkles size={13} style={{ color: '#7C3AED' }} />
-            Copilot Explanation:
+            {t('schemes.copilotExplanation', { defaultValue: 'Copilot Explanation:' })}
           </p>
           <p style={{ margin: 0 }}>{explanation}</p>
         </div>
@@ -214,7 +219,7 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
       {loadingExpl && (
         <div className="scheme-ai-explanation-loading" style={{ padding: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem', color: '#64748B' }}>
           <Loader2 size={14} className="spin" />
-          Copilot is writing explanation…
+          {t('schemes.copilotWriting', { defaultValue: 'Copilot is writing explanation…' })}
         </div>
       )}
 
@@ -229,7 +234,7 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
           id={`docs-toggle-${insurance.id}`}
         >
           <FileText size={14} aria-hidden="true" />
-          {showDocs ? 'Hide Documents' : 'Required Documents'}
+          {showDocs ? t('common.hideDocs') : t('common.requiredDocs')}
         </button>
         <button
           type="button"
@@ -239,7 +244,7 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
           style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
         >
           <Volume2 size={12} style={{ color: '#7C3AED' }} />
-          Read Aloud
+          {t('common.readAloud')}
         </button>
         <button
           type="button"
@@ -249,7 +254,7 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
           style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
         >
           <Sparkles size={12} style={{ color: '#7C3AED' }} />
-          {explanation ? 'Hide Explanation' : 'Explain with AI'}
+          {explanation ? t('common.hideExplanation') : t('common.explainWithAi')}
         </button>
         <a
           href={insurance.applyLink}
@@ -259,7 +264,7 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
           id={`apply-insurance-${insurance.id}`}
           aria-label={`Apply for ${insurance.name} — opens official government website`}
         >
-          Apply Now
+          {t('common.applyNow')}
           <ExternalLink size={13} aria-hidden="true" />
         </a>
       </div>
@@ -270,6 +275,7 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
 /* ── Main Page ───────────────────────────────────────────── */
 export default function InsurancePage() {
   const { profile, completion } = useProfile()
+  const { t } = useLanguage()
 
   const [search, setSearch] = useState('')
   const [selectedType, setSelectedType] = useState<InsuranceType | 'All'>('All')
@@ -297,22 +303,22 @@ export default function InsurancePage() {
       {/* Header */}
       <div className="page-header">
         <div>
-          <h2 className="page-header__title">Insurance Analyzer</h2>
+          <h2 className="page-header__title">{t('dashboard.insuranceTitle')}</h2>
           <p className="page-header__sub">
             {profile
-              ? `${allMatched.length} programs matched · ${eligibleCount} you are eligible for`
-              : 'Complete your profile to see insurance eligibility'}
+              ? t('insurance.subtitleMatched', { matched: allMatched.length, count: eligibleCount, defaultValue: `${allMatched.length} programs matched · ${eligibleCount} you are eligible for` })
+              : t('insurance.noProfileSub', { defaultValue: 'Set up your profile so we can analyse your insurance eligibility.' })}
           </p>
         </div>
         <div className="schemes-summary-badges">
           <span className="badge badge--blue">
             <ShieldCheck size={12} aria-hidden="true" />
-            {allMatched.length} Matched
+            {t('schemes.matchedBadge', { count: allMatched.length, defaultValue: `${allMatched.length} Matched` })}
           </span>
           {eligibleCount > 0 && (
             <span className="badge badge--success">
               <CheckCircle size={12} aria-hidden="true" />
-              {eligibleCount} Eligible
+              {t('insurance.eligibleBadge', { count: eligibleCount, defaultValue: `${eligibleCount} Eligible` })}
             </span>
           )}
         </div>
@@ -328,14 +334,14 @@ export default function InsurancePage() {
           <input
             id="insurance-search"
             type="search"
-            placeholder="Search insurance by name, authority or type…"
+            placeholder={t('insurance.searchPlaceholder', { defaultValue: 'Search insurance by name, authority or type…' })}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="search-field__input"
             aria-label="Search insurance schemes"
           />
         </div>
-        <div className="scheme-filter-group" role="group" aria-label="Filter by insurance type">
+        <div className="scheme-filter-group" role="group" aria-label={t('insurance.filterType', { defaultValue: 'Filter by insurance type' })}>
           <Filter size={14} className="scheme-filter-group__icon" aria-hidden="true" />
           <button
             type="button"
@@ -344,18 +350,18 @@ export default function InsurancePage() {
             aria-pressed={selectedType === 'All'}
             id="insurance-type-all"
           >
-            All Types
+            {t('insurance.allTypes', { defaultValue: 'All Types' })}
           </button>
-          {INSURANCE_CATEGORIES.map((t) => (
+          {INSURANCE_CATEGORIES.map((tCat) => (
             <button
-              key={t}
+              key={tCat}
               type="button"
-              className={`chip ${selectedType === t ? 'chip--active' : ''}`}
-              onClick={() => setSelectedType(t)}
-              aria-pressed={selectedType === t}
-              id={`insurance-type-${t.toLowerCase().replace(/\s+/g, '-')}`}
+              className={`chip ${selectedType === tCat ? 'chip--active' : ''}`}
+              onClick={() => setSelectedType(tCat)}
+              aria-pressed={selectedType === tCat}
+              id={`insurance-type-${tCat.toLowerCase().replace(/\s+/g, '-')}`}
             >
-              {INSURANCE_TYPE_META[t].emoji} {INSURANCE_TYPE_META[t].label}
+              {INSURANCE_TYPE_META[tCat].emoji} {t('insurance.type.' + tCat.toLowerCase(), { defaultValue: INSURANCE_TYPE_META[tCat].label })}
             </button>
           ))}
         </div>
@@ -364,8 +370,8 @@ export default function InsurancePage() {
       {/* Result count */}
       {(search || selectedType !== 'All') && (
         <p className="schemes-result-count" role="status" aria-live="polite">
-          Showing <strong>{filtered.length}</strong> program{filtered.length !== 1 ? 's' : ''}
-          {search && ` for "${search}"`}
+          {t('insurance.showingResults', { count: filtered.length, defaultValue: `Showing ${filtered.length} programs` })}
+          {search && t('schemes.forSearch', { search, defaultValue: ` for "${search}"` })}
         </p>
       )}
 
@@ -374,13 +380,13 @@ export default function InsurancePage() {
         <div className="empty-state" role="status">
           <ShieldCheck size={52} aria-hidden="true" className="empty-state__icon" />
           <p className="empty-state__text" style={{ fontSize: '1.05rem', fontWeight: 700 }}>
-            No profile found
+            {t('profile.notSetUp')}
           </p>
           <p className="empty-state__text">
-            Set up your profile so we can analyse your insurance eligibility.
+            {t('insurance.noProfileSub', { defaultValue: 'Set up your profile so we can analyse your insurance eligibility.' })}
           </p>
           <Link to="/profile" className="btn btn--primary" id="insurance-setup-profile">
-            Set Up Profile
+            {t('profile.setUpBtn')}
             <ChevronRight size={16} aria-hidden="true" />
           </Link>
         </div>
@@ -390,14 +396,14 @@ export default function InsurancePage() {
       {profile && filtered.length === 0 && (
         <div className="empty-state" role="status">
           <ShieldCheck size={48} aria-hidden="true" className="empty-state__icon" />
-          <p className="empty-state__text">No insurance programs match your current filters.</p>
+          <p className="empty-state__text">{t('insurance.noMatchFilters', { defaultValue: 'No insurance programs match your current filters.' })}</p>
           <button
             type="button"
             className="btn btn--outline"
             id="clear-insurance-filters"
             onClick={() => { setSearch(''); setSelectedType('All') }}
           >
-            Clear Filters
+            {t('documents.clearFilters', { defaultValue: 'Clear Filters' })}
           </button>
         </div>
       )}
@@ -420,9 +426,7 @@ export default function InsurancePage() {
           {/* Footer note */}
           <p className="schemes-footer-note">
             <Info size={13} aria-hidden="true" />
-            Insurance data sourced from official government portals (jansuraksha.gov.in, pmjay.gov.in, and state-level healthcare trusts).
-            Benefits shown are indicative — eligibility criteria and limits are subject to verified government updates. Click "Apply Now" to
-            visit the official portal.
+            {t('insurance.footerNote', { defaultValue: 'Insurance data sourced from official government portals (jansuraksha.gov.in, pmjay.gov.in, and state-level healthcare trusts). Benefits shown are indicative — eligibility criteria and limits are subject to verified government updates. Click "Apply Now" to visit the official portal.' })}
           </p>
         </>
       )}

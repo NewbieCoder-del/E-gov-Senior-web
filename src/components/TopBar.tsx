@@ -4,6 +4,7 @@ import { Bell, Accessibility, Eye } from 'lucide-react'
 import { useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useAccessibility } from '../contexts/AccessibilityContext'
+import { useLanguage } from '../contexts/LanguageContext'
 
 export function TopBar() {
   const { pathname } = useLocation()
@@ -11,10 +12,13 @@ export function TopBar() {
   const [notifOpen, setNotifOpen] = useState(false)
   const { user } = useAuth()
   const { seniorMode, highContrast, toggleSeniorMode, toggleHighContrast } = useAccessibility()
+  const { language, changeLanguage, t } = useLanguage()
 
   const current = navItems.find((n) =>
     n.path === '/' ? pathname === '/' : pathname.startsWith(n.path)
   )
+
+  const pageTitle = current ? t(`nav.${current.id}`) : 'E-Gov'
 
   return (
     <header className="topbar" role="banner">
@@ -24,11 +28,44 @@ export function TopBar() {
       </a>
 
       <div className="topbar__left">
-        <h1 className="topbar__page-title">{current?.label ?? 'E-Gov'}</h1>
+        <h1 className="topbar__page-title">{pageTitle}</h1>
         <p className="topbar__page-desc">{current?.description}</p>
       </div>
 
       <div className="topbar__right" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+        {/* Language Selector */}
+        <div className="topbar__lang-selector-wrapper" style={{ position: 'relative' }}>
+          <select
+            value={language}
+            onChange={(e) => changeLanguage(e.target.value as any)}
+            className="topbar__lang-select"
+            style={{
+              backgroundColor: 'var(--color-bg-container, #ffffff)',
+              color: 'var(--color-text, #1E293B)',
+              border: '1px solid var(--color-border)',
+              borderRadius: '20px',
+              padding: '0.45rem 2.25rem 0.45rem 1rem',
+              fontSize: '0.875rem',
+              fontWeight: '600',
+              cursor: 'pointer',
+              outline: 'none',
+              appearance: 'none',
+              WebkitAppearance: 'none',
+              MozAppearance: 'none',
+              backgroundImage: `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'></polyline></svg>")`,
+              backgroundRepeat: 'no-repeat',
+              backgroundPosition: 'right 0.75rem center',
+              backgroundSize: '1rem',
+              boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+              transition: 'all 0.2s',
+            }}
+            aria-label="Select Language / भाषा चुनें / ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ"
+          >
+            <option value="en">English (en-IN)</option>
+            <option value="hi">हिन्दी (hi-IN)</option>
+            <option value="kn">ಕನ್ನಡ (kn-IN)</option>
+          </select>
+        </div>
         {/* Senior Mode Toggle */}
         <button
           type="button"

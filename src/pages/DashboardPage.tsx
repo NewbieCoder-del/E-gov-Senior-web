@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState, useEffect } from 'react'
 import {
   FileText,
   Landmark,
@@ -17,10 +17,12 @@ import {
 import { Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useProfile } from '../contexts/ProfileContext'
+import { useLanguage } from '../contexts/LanguageContext'
 import { SCHEMES } from '../data/schemes'
 import { matchSchemes, getTopRecommendations, scoreColorClass } from '../lib/schemesMatcher'
 import { matchPensions, getTopPensionRecommendations, PENSION_TYPE_META } from '../lib/pensionMatcher'
 import { matchInsurance, getTopInsuranceRecommendations, INSURANCE_TYPE_META } from '../lib/insuranceMatcher'
+import { fetchDocuments } from '../lib/documents'
 
 const quickLinks = [
   { id: 'ql-docs', label: 'Upload Document', path: '/documents', icon: FileText },
@@ -60,6 +62,20 @@ function CompletionRing({ percent }: { percent: number }) {
 export default function DashboardPage() {
   const { user } = useAuth()
   const { profile, completion } = useProfile()
+  const { t } = useLanguage()
+  const [docCount, setDocCount] = useState<number | null>(null)
+
+  useEffect(() => {
+    async function loadDocCount() {
+      try {
+        const { data } = await fetchDocuments()
+        if (data) setDocCount(data.length)
+      } catch (err) {
+        console.error('Failed to load documents count', err)
+      }
+    }
+    loadDocCount()
+  }, [])
 
   const firstName = user?.fullName?.split(' ')[0] ?? 'Citizen'
 
@@ -77,14 +93,11 @@ export default function DashboardPage() {
       {/* Welcome banner */}
       <div className="welcome-banner">
         <div className="welcome-banner__text">
-          <h2 className="welcome-banner__title">Welcome back, {firstName} 👋</h2>
-          <p className="welcome-banner__subtitle">
-            Here's an overview of your government services and recent activity.
-          </p>
+          <h2 className="welcome-banner__title">{t('dashboard.subtitle', { name: firstName })}</h2>
         </div>
         <div className="welcome-banner__badge">
           <TrendingUp size={18} aria-hidden="true" />
-          <span>3 updates today</span>
+          <span>{t('dashboard.updatesToday', { count: 3 })}</span>
         </div>
       </div>
 
@@ -98,14 +111,14 @@ export default function DashboardPage() {
 
           <div className="dash-completion-card__body">
             <h2 id="completion-heading" className="dash-completion-card__title">
-              Profile Completion
+              {t('dashboard.profileCompletion')}
             </h2>
             <p className="dash-completion-card__sub">
               {completion.percent === 100
-                ? 'Your profile is complete! Scheme matching is ready.'
+                ? t('dashboard.profileComplete')
                 : completion.missingLabels.length > 0
-                  ? `Missing: ${completion.missingLabels.join(', ')}${completion.filledFields + completion.missingLabels.length < completion.totalFields ? '…' : ''}`
-                  : 'Complete your profile to unlock scheme recommendations.'}
+                  ? t('profile.missingFields', { fields: completion.missingLabels.join(', ') })
+                  : t('dashboard.noMatches')}
             </p>
             <div className="dash-completion-card__bar-wrap" aria-hidden="true">
               <div
@@ -122,7 +135,7 @@ export default function DashboardPage() {
             aria-label="Go to profile page"
           >
             <User size={16} aria-hidden="true" />
-            {completion.percent === 100 ? 'View Profile' : 'Complete Profile'}
+            {completion.percent === 100 ? t('dashboard.viewProfile') : t('dashboard.completeProfile')}
             <ChevronRight size={14} aria-hidden="true" />
           </Link>
         </div>
@@ -130,14 +143,14 @@ export default function DashboardPage() {
 
       {/* Stats grid */}
       <section aria-labelledby="stats-heading">
-        <h2 id="stats-heading" className="section-title">Your Services</h2>
+        <h2 id="stats-heading" className="section-title">{t('dashboard.yourServices')}</h2>
         <div className="stats-grid animate-children">
           {[
-            { id: 'docs', label: 'Documents', value: '—', sub: 'Uploaded', icon: FileText, color: 'card--blue' },
-            { id: 'schemes', label: 'Eligible Schemes', value: String(matchedSchemes.length || '—'), sub: 'Based on your profile', icon: Landmark, color: 'card--teal' },
-            { id: 'pension', label: 'Pension Eligible', value: String(eligiblePensionCount || (matchedPensions.length ? '0' : '—')), sub: eligiblePensionCount === 1 ? '1 pension found' : `${eligiblePensionCount} pensions found`, icon: HeartHandshake, color: 'card--amber' },
-            { id: 'insurance', label: 'Insurance Eligible', value: String(eligibleInsuranceCount || (matchedInsurance.length ? '0' : '—')), sub: eligibleInsuranceCount === 1 ? '1 program found' : `${eligibleInsuranceCount} programs found`, icon: ShieldCheck, color: 'card--purple' },
-            { id: 'assistant', label: 'AI Queries', value: '—', sub: 'This month', icon: MessageSquare, color: 'card--blue' },
+            { id: 'docs', label: t('dashboard.vaultTitle'), value: docCount !== null ? String(docCount) : '—', sub: t('dashboard.vaultSub', { count: docCount ?? 0 }), icon: FileText, color: 'card--blue' },
+            { id: 'schemes', label: t('dashboard.schemesTitle'), value: String(matchedSchemes.length || '—'), sub: t('dashboard.schemesSub', { count: matchedSchemes.length }), icon: Landmark, color: 'card--teal' },
+            { id: 'pension', label: t('dashboard.pensionTitle'), value: String(eligiblePensionCount || (matchedPensions.length ? '0' : '—')), sub: t('dashboard.pensionSub', { count: eligiblePensionCount }), icon: HeartHandshake, color: 'card--amber' },
+            { id: 'insurance', label: t('dashboard.insuranceTitle'), value: String(eligibleInsuranceCount || (matchedInsurance.length ? '0' : '—')), sub: t('dashboard.insuranceSub', { count: eligibleInsuranceCount }), icon: ShieldCheck, color: 'card--purple' },
+            { id: 'assistant', label: t('nav.assistant'), value: '—', sub: t('assistant.title'), icon: MessageSquare, color: 'card--blue' },
           ].map((stat) => {
             const Icon = stat.icon
             return (
@@ -160,10 +173,20 @@ export default function DashboardPage() {
       <div className="dashboard-grid">
         {/* Recent activity */}
         <section className="activity-panel" aria-labelledby="activity-heading">
-          <h2 id="activity-heading" className="panel-title">Recent Activity</h2>
+          <h2 id="activity-heading" className="panel-title">{t('dashboard.recentActivity')}</h2>
           <ul role="list" className="activity-list animate-children">
             {activities.map((item) => {
               const Icon = item.icon
+              const translatedTitle = 
+                item.id === 1 ? t('dashboard.actAadhaar') :
+                item.id === 2 ? t('dashboard.actPan') :
+                item.id === 3 ? t('dashboard.actPmkisan') :
+                item.id === 4 ? t('dashboard.actPension') : item.title
+              const translatedTime = 
+                item.id === 1 ? t('dashboard.time2h') :
+                item.id === 2 ? t('dashboard.time1d') :
+                item.id === 3 ? t('dashboard.time3d') :
+                item.id === 4 ? t('dashboard.time5d') : item.time
               return (
                 <li key={item.id} className="activity-item">
                   <span
@@ -173,10 +196,10 @@ export default function DashboardPage() {
                     <Icon size={18} strokeWidth={2} />
                   </span>
                   <div className="activity-item__body">
-                    <p className="activity-item__title">{item.title}</p>
+                    <p className="activity-item__title">{translatedTitle}</p>
                     <p className="activity-item__time">
                       <Clock size={12} aria-hidden="true" />
-                      {item.time}
+                      {translatedTime}
                     </p>
                   </div>
                 </li>
@@ -187,10 +210,15 @@ export default function DashboardPage() {
 
         {/* Quick links */}
         <section className="quick-links-panel" aria-labelledby="ql-heading">
-          <h2 id="ql-heading" className="panel-title">Quick Actions</h2>
+          <h2 id="ql-heading" className="panel-title">{t('dashboard.quickActions')}</h2>
           <div className="quick-links animate-children">
             {quickLinks.map((link) => {
               const Icon = link.icon
+              const translatedLabel = 
+                link.id === 'ql-docs' ? t('documents.uploadBtn') :
+                link.id === 'ql-schemes' ? t('dashboard.browseSchemes') :
+                link.id === 'ql-pension' ? t('dashboard.pensionStatus') :
+                link.id === 'ql-help' ? t('dashboard.getHelp') : link.label
               return (
                 <Link
                   key={link.id}
@@ -201,7 +229,7 @@ export default function DashboardPage() {
                   <span className="quick-link__icon" aria-hidden="true">
                     <Icon size={20} strokeWidth={1.8} />
                   </span>
-                  <span className="quick-link__label">{link.label}</span>
+                  <span className="quick-link__label">{translatedLabel}</span>
                   <ChevronRight size={16} className="quick-link__arrow" aria-hidden="true" />
                 </Link>
               )
@@ -217,12 +245,12 @@ export default function DashboardPage() {
             <div className="dash-schemes-panel__header">
               <div>
                 <h2 id="top-schemes-heading" className="panel-title" style={{ marginBottom: 0 }}>
-                  Top Scheme Recommendations
+                  {t('dashboard.recommendations')}
                 </h2>
-                <p className="dash-schemes-panel__sub">Based on your profile — click to apply</p>
+                <p className="dash-schemes-panel__sub">{t('dashboard.schemesSub', { count: matchedSchemes.length })}</p>
               </div>
               <Link to="/schemes" className="btn btn--outline" id="ql-view-all-schemes" aria-label="View all matched schemes">
-                View All
+                {t('common.viewAll')}
                 <ChevronRight size={14} aria-hidden="true" />
               </Link>
             </div>
@@ -261,7 +289,7 @@ export default function DashboardPage() {
                       id={`dash-apply-${m.scheme.id}`}
                       aria-label={`Apply for ${m.scheme.name}`}
                     >
-                      Apply
+                      {t('common.apply')}
                       <ExternalLink size={11} aria-hidden="true" />
                     </a>
                   </div>
@@ -278,16 +306,14 @@ export default function DashboardPage() {
             <div className="dash-schemes-panel__header">
               <div>
                 <h2 id="top-pensions-heading" className="panel-title" style={{ marginBottom: 0 }}>
-                  Pension Eligibility
+                  {t('dashboard.pensionTitle')}
                 </h2>
                 <p className="dash-schemes-panel__sub">
-                  {eligiblePensionCount > 0
-                    ? `You are eligible for ${eligiblePensionCount} pension scheme${eligiblePensionCount > 1 ? 's' : ''}`
-                    : 'Potential pension matches based on your profile'}
+                  {t('dashboard.pensionSub', { count: eligiblePensionCount })}
                 </p>
               </div>
               <Link to="/pension" className="btn btn--outline" id="ql-view-all-pensions" aria-label="View all pension schemes">
-                Analyse All
+                {t('common.analyseAll')}
                 <ChevronRight size={14} aria-hidden="true" />
               </Link>
             </div>
@@ -307,7 +333,7 @@ export default function DashboardPage() {
                     {m.isEligible && (
                       <span className="badge badge--success" style={{ fontSize: '0.65rem', padding: '0.18rem 0.45rem' }}>
                         <CheckCircle size={10} aria-hidden="true" />
-                        Eligible
+                        {t('common.eligible')}
                       </span>
                     )}
                     <span className={`scheme-score-pill ${scoreColorClass(m.score)}`}>
@@ -322,7 +348,7 @@ export default function DashboardPage() {
                       id={`dash-apply-pension-${m.pension.id}`}
                       aria-label={`Apply for ${m.pension.name}`}
                     >
-                      Apply
+                      {t('common.apply')}
                       <ExternalLink size={11} aria-hidden="true" />
                     </a>
                   </div>
@@ -339,16 +365,14 @@ export default function DashboardPage() {
             <div className="dash-schemes-panel__header">
               <div>
                 <h2 id="top-insurance-heading" className="panel-title" style={{ marginBottom: 0 }}>
-                  Insurance Eligibility
+                  {t('dashboard.insuranceTitle')}
                 </h2>
                 <p className="dash-schemes-panel__sub">
-                  {eligibleInsuranceCount > 0
-                    ? `You are eligible for ${eligibleInsuranceCount} insurance program${eligibleInsuranceCount > 1 ? 's' : ''}`
-                    : 'Potential insurance matches based on your profile'}
+                  {t('dashboard.insuranceSub', { count: eligibleInsuranceCount })}
                 </p>
               </div>
               <Link to="/insurance" className="btn btn--outline" id="ql-view-all-insurances" aria-label="View all insurance programs">
-                Analyse All
+                {t('common.analyseAll')}
                 <ChevronRight size={14} aria-hidden="true" />
               </Link>
             </div>
@@ -361,14 +385,14 @@ export default function DashboardPage() {
                     </span>
                     <div className="top-scheme-row__body">
                       <p className="top-scheme-row__name">{m.insurance.shortName}</p>
-                      <p className="top-scheme-row__ministry">{m.insurance.coverageAmount} · Premium: {m.insurance.premium}</p>
+                      <p className="top-scheme-row__ministry">{m.insurance.coverageAmount} · {t('common.premium')}: {m.insurance.premium}</p>
                     </div>
                   </div>
                   <div className="top-scheme-row__right">
                     {m.isEligible && (
                       <span className="badge badge--success" style={{ fontSize: '0.65rem', padding: '0.18rem 0.45rem' }}>
                         <CheckCircle size={10} aria-hidden="true" />
-                        Eligible
+                        {t('common.eligible')}
                       </span>
                     )}
                     <span className={`scheme-score-pill ${scoreColorClass(m.score)}`}>
@@ -383,7 +407,7 @@ export default function DashboardPage() {
                       id={`dash-apply-insurance-${m.insurance.id}`}
                       aria-label={`Apply for ${m.insurance.name}`}
                     >
-                      Apply
+                      {t('common.apply')}
                       <ExternalLink size={11} aria-hidden="true" />
                     </a>
                   </div>

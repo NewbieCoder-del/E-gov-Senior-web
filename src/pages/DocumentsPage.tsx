@@ -19,6 +19,7 @@ import type { DocumentCategory } from '../types/documents'
 import { UploadModal } from '../components/UploadModal'
 import { DeleteConfirm } from '../components/DeleteConfirm'
 import { OcrModal } from '../components/OcrModal'
+import { useLanguage } from '../contexts/LanguageContext'
 
 /* Category colour map */
 const CATEGORY_COLORS: Record<DocumentCategory | string, string> = {
@@ -38,6 +39,7 @@ function fmtDate(iso: string) {
 }
 
 export default function DocumentsPage() {
+  const { t } = useLanguage()
   const [documents, setDocuments] = useState<DocumentRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -67,8 +69,8 @@ export default function DocumentsPage() {
   /* Toast auto-dismiss */
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), 4000)
-    return () => clearTimeout(t)
+    const tOut = setTimeout(() => setToast(null), 4000)
+    return () => clearTimeout(tOut)
   }, [toast])
 
   /* Filtered view */
@@ -89,14 +91,14 @@ export default function DocumentsPage() {
   /* Upload success */
   function onUploadSuccess() {
     setShowUpload(false)
-    setToast({ message: 'Document uploaded successfully!', type: 'success' })
+    setToast({ message: t('documents.uploadSuccess'), type: 'success' })
     loadDocuments()
   }
 
   /* Delete success */
   function onDeleteSuccess() {
     setDeleteTarget(null)
-    setToast({ message: 'Document deleted successfully.', type: 'success' })
+    setToast({ message: t('documents.deleteSuccess'), type: 'success' })
     loadDocuments()
   }
 
@@ -120,9 +122,9 @@ export default function DocumentsPage() {
       {/* Page header */}
       <div className="page-header">
         <div>
-          <h2 className="page-header__title">Citizen Vault</h2>
+          <h2 className="page-header__title">{t('documents.title')}</h2>
           <p className="page-header__sub">
-            {loading ? 'Loading…' : `${documents.length} document${documents.length !== 1 ? 's' : ''} stored securely`}
+            {loading ? t('assistant.typing') : t('dashboard.vaultSub', { count: documents.length })}
           </p>
         </div>
         <button
@@ -132,7 +134,7 @@ export default function DocumentsPage() {
           onClick={() => setShowUpload(true)}
         >
           <Upload size={18} aria-hidden="true" />
-          Upload Document
+          {t('documents.uploadBtn')}
         </button>
       </div>
 
@@ -143,7 +145,7 @@ export default function DocumentsPage() {
           <input
             id="doc-search"
             type="search"
-            placeholder="Search by name or category…"
+            placeholder={t('documents.searchPlaceholder')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="search-field__input"
@@ -160,7 +162,7 @@ export default function DocumentsPage() {
             aria-pressed={activeCategory === 'All'}
           >
             <Filter size={14} aria-hidden="true" />
-            All
+            {t('common.all', { defaultValue: 'All' })}
           </button>
           {DOCUMENT_CATEGORIES.map((cat) => (
             <button
@@ -182,11 +184,11 @@ export default function DocumentsPage() {
         <div className="vault-error" role="alert">
           <AlertCircle size={20} aria-hidden="true" />
           <div>
-            <p><strong>Could not load documents.</strong></p>
+            <p><strong>{t('documents.loadError', { defaultValue: 'Could not load documents.' })}</strong></p>
             <p className="vault-error__sub">{loadError}</p>
           </div>
           <button type="button" className="btn btn--outline" onClick={loadDocuments}>
-            <RefreshCw size={16} aria-hidden="true" /> Retry
+            <RefreshCw size={16} aria-hidden="true" /> {t('common.retry')}
           </button>
         </div>
       )}
@@ -214,9 +216,9 @@ export default function DocumentsPage() {
           </div>
           {documents.length === 0 ? (
             <>
-              <h3 className="vault-empty__title">No documents yet</h3>
+              <h3 className="vault-empty__title">{t('documents.noDocs')}</h3>
               <p className="vault-empty__sub">
-                Upload your first document to keep all your important papers in one secure place.
+                {t('documents.noDocsSub', { defaultValue: 'Upload your first document to keep all your important papers in one secure place.' })}
               </p>
               <button
                 type="button"
@@ -225,19 +227,19 @@ export default function DocumentsPage() {
                 id="empty-upload-btn"
               >
                 <Upload size={18} aria-hidden="true" />
-                Upload Your First Document
+                {t('documents.uploadFirst', { defaultValue: 'Upload Your First Document' })}
               </button>
             </>
           ) : (
             <>
-              <h3 className="vault-empty__title">No results</h3>
-              <p className="vault-empty__sub">No documents match your search or filter.</p>
+              <h3 className="vault-empty__title">{t('documents.noResults', { defaultValue: 'No results' })}</h3>
+              <p className="vault-empty__sub">{t('documents.noMatchSub', { defaultValue: 'No documents match your search or filter.' })}</p>
               <button
                 type="button"
                 className="btn btn--outline"
                 onClick={() => { setSearch(''); setActiveCategory('All') }}
               >
-                Clear Filters
+                {t('documents.clearFilters', { defaultValue: 'Clear Filters' })}
               </button>
             </>
           )}
@@ -276,7 +278,7 @@ export default function DocumentsPage() {
                   id={`ocr-${doc.id}`}
                   aria-label={`Extract text from ${doc.file_name}`}
                   onClick={() => setOcrDocument(doc)}
-                  title="Extract Text (OCR)"
+                  title={t('documents.ocrBtn')}
                 >
                   <ScanText size={18} />
                 </button>
@@ -287,7 +289,7 @@ export default function DocumentsPage() {
                   aria-label={`View or download ${doc.file_name}`}
                   onClick={() => handleView(doc)}
                   disabled={viewingId === doc.id}
-                  title="View / Download"
+                  title={t('documents.viewDownload', { defaultValue: 'View / Download' })}
                 >
                   {viewingId === doc.id
                     ? <Loader2 size={18} className="spin" aria-hidden="true" />
@@ -300,7 +302,7 @@ export default function DocumentsPage() {
                   id={`delete-${doc.id}`}
                   aria-label={`Delete ${doc.file_name}`}
                   onClick={() => setDeleteTarget(doc)}
-                  title="Delete"
+                  title={t('documents.delete', { defaultValue: 'Delete' })}
                 >
                   <Trash2 size={18} />
                 </button>

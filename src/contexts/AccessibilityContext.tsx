@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { useLanguage } from './LanguageContext'
 
 interface AccessibilityContextType {
   seniorMode: boolean
@@ -26,6 +27,7 @@ interface AccessibilityContextType {
 const AccessibilityContext = createContext<AccessibilityContextType | undefined>(undefined)
 
 export function AccessibilityProvider({ children }: { children: React.ReactNode }) {
+  const { language, changeLanguage } = useLanguage()
   const [seniorMode, setSeniorModeState] = useState<boolean>(() => {
     return localStorage.getItem('egov_senior_mode') === 'true'
   })
@@ -34,9 +36,6 @@ export function AccessibilityProvider({ children }: { children: React.ReactNode 
   })
   const [highContrast, setHighContrastState] = useState<boolean>(() => {
     return localStorage.getItem('egov_high_contrast') === 'true'
-  })
-  const [language, setLanguageState] = useState<string>(() => {
-    return localStorage.getItem('egov_language') || 'en'
   })
   const [voice, setVoiceState] = useState<string>(() => {
     return localStorage.getItem('egov_voice') || 'default'
@@ -89,9 +88,10 @@ export function AccessibilityProvider({ children }: { children: React.ReactNode 
   }, [])
 
   const setLanguage = useCallback((lang: string) => {
-    setLanguageState(lang)
-    localStorage.setItem('egov_language', lang)
-  }, [])
+    if (lang === 'en' || lang === 'hi' || lang === 'kn') {
+      changeLanguage(lang)
+    }
+  }, [changeLanguage])
 
   const setVoice = useCallback((voiceName: string) => {
     setVoiceState(voiceName)
@@ -115,12 +115,19 @@ export function AccessibilityProvider({ children }: { children: React.ReactNode 
     const voices = window.speechSynthesis.getVoices()
     let selectedVoice = voices.find((v) => v.name === voice)
     if (!selectedVoice) {
+      // Support matching browser-native voices for en-IN, hi-IN, kn-IN
+      const prefix = language === 'hi' ? 'hi' : language === 'kn' ? 'kn' : 'en'
       selectedVoice =
-        voices.find((v) => v.lang === 'en-IN' || v.lang.startsWith('en-IN')) ||
-        voices.find((v) => v.lang.startsWith('en'))
+        voices.find((v) => v.lang.toLowerCase() === `${prefix}-in`) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith(prefix)) ||
+        voices.find((v) => v.lang.toLowerCase() === 'en-in') ||
+        voices.find((v) => v.lang.toLowerCase().startsWith('en'))
     }
     if (selectedVoice) {
       utterance.voice = selectedVoice
+      utterance.lang = selectedVoice.lang
+    } else {
+      utterance.lang = language === 'hi' ? 'hi-IN' : language === 'kn' ? 'kn-IN' : 'en-IN'
     }
 
     utterance.onend = () => {

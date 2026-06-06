@@ -19,6 +19,7 @@ import {
 import { Link } from 'react-router-dom'
 import { useProfile } from '../contexts/ProfileContext'
 import { useAccessibility } from '../contexts/AccessibilityContext'
+import { useLanguage } from '../contexts/LanguageContext'
 import {
   PENSIONS,
   matchPensions,
@@ -53,18 +54,19 @@ function ScoreBar({ score }: { score: number }) {
 
 /* ── Incomplete Profile Banner ───────────────────────────── */
 function IncompleteBanner({ percent, missing }: { percent: number; missing: string[] }) {
+  const { t } = useLanguage()
   if (percent >= 60) return null
   return (
     <div className="incomplete-banner" role="alert">
       <AlertCircle size={18} className="incomplete-banner__icon" aria-hidden="true" />
       <div className="incomplete-banner__body">
-        <p className="incomplete-banner__title">Complete your profile for accurate pension matching</p>
+        <p className="incomplete-banner__title">{t('pension.completeProfileBanner', { defaultValue: 'Complete your profile for accurate pension matching' })}</p>
         <p className="incomplete-banner__sub">
-          Missing: {missing.join(', ')} — these fields determine pension eligibility.
+          {t('pension.missingNotice', { fields: missing.join(', '), defaultValue: 'Missing: {fields} — these fields determine pension eligibility.' })}
         </p>
       </div>
       <Link to="/profile" className="btn btn--outline incomplete-banner__btn" id="pension-goto-profile">
-        Update Profile
+        {t('common.editProfile')}
         <ChevronRight size={14} aria-hidden="true" />
       </Link>
     </div>
@@ -76,6 +78,7 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
   const { pension, score, reasons, caveats, isEligible } = matched
   const { profile } = useProfile()
   const { speak } = useAccessibility()
+  const { t } = useLanguage()
   const [showDocs, setShowDocs] = useState(false)
   const [explanation, setExplanation] = useState('')
   const [loadingExpl, setLoadingExpl] = useState(false)
@@ -120,7 +123,7 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
           {isEligible && (
             <span className="badge badge--success" role="status">
               <CheckCircle size={12} aria-hidden="true" />
-              Eligible
+              {t('common.eligible')}
             </span>
           )}
         </div>
@@ -140,7 +143,7 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
       <div className="pension-benefit-box" aria-label="Estimated benefit">
         <HeartHandshake size={16} className="pension-benefit-box__icon" aria-hidden="true" />
         <div>
-          <p className="pension-benefit-box__label">Estimated Benefit</p>
+          <p className="pension-benefit-box__label">{t('common.estimatedBenefit')}</p>
           <p className="pension-benefit-box__amount">{pension.monthlyAmount}</p>
           <p className="pension-benefit-box__annual">{pension.estimatedAnnual}</p>
         </div>
@@ -150,14 +153,14 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
       <div className="scheme-score-section">
         <div className="scheme-score-section__label">
           <span className={`scheme-score-label ${cc}`}>{label}</span>
-          <span className="scheme-score-section__pct">{score}% match</span>
+          <span className="scheme-score-section__pct">{score}% {t('schemes.match', { defaultValue: 'match' })}</span>
         </div>
         <ScoreBar score={score} />
       </div>
 
       {/* Why you qualify */}
       {reasons.length > 0 && (
-        <ul className="reason-list" aria-label="Why you qualify">
+        <ul className="reason-list" aria-label={t('common.qualifyReason')}>
           {reasons.slice(0, 3).map((r, i) => (
             <li key={i} className="reason-list__item">
               <CheckCircle size={13} className="reason-list__icon" aria-hidden="true" />
@@ -169,7 +172,7 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
 
       {/* Caveats */}
       {caveats.length > 0 && (
-        <ul className="caveat-list" aria-label="Conditions to verify">
+        <ul className="caveat-list" aria-label={t('common.conditions')}>
           {caveats.map((c, i) => (
             <li key={i} className="caveat-list__item">
               <Info size={12} className="caveat-list__icon" aria-hidden="true" />
@@ -184,7 +187,7 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
         <div className="pension-docs" id={`docs-${pension.id}`}>
           <p className="pension-docs__title">
             <FileText size={13} aria-hidden="true" />
-            Required Documents
+            {t('common.requiredDocs')}
           </p>
           <ul className="pension-docs__list">
             {pension.documents.map((doc, i) => (
@@ -197,7 +200,7 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
           {pension.helpline && (
             <p className="pension-helpline">
               <Phone size={12} aria-hidden="true" />
-              Helpline: <strong>{pension.helpline}</strong>
+              {t('pension.helpline', { helpline: pension.helpline, defaultValue: `Helpline: ${pension.helpline}` })}
             </p>
           )}
         </div>
@@ -208,7 +211,7 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
         <div className="scheme-ai-explanation" style={{ padding: '0.8rem 1rem', background: '#F8FAFC', borderLeft: '3px solid #7C3AED', borderRadius: '0.5rem', fontSize: '0.82rem', color: '#475569', lineHeight: '1.4', margin: '0.5rem 0' }}>
           <p style={{ margin: 0, fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#1E293B', marginBottom: '0.25rem' }}>
             <Sparkles size={13} style={{ color: '#7C3AED' }} />
-            Copilot Explanation:
+            {t('schemes.copilotExplanation', { defaultValue: 'Copilot Explanation:' })}
           </p>
           <p style={{ margin: 0 }}>{explanation}</p>
         </div>
@@ -216,7 +219,7 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
       {loadingExpl && (
         <div className="scheme-ai-explanation-loading" style={{ padding: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem', color: '#64748B' }}>
           <Loader2 size={14} className="spin" />
-          Copilot is writing explanation…
+          {t('schemes.copilotWriting', { defaultValue: 'Copilot is writing explanation…' })}
         </div>
       )}
 
@@ -231,7 +234,7 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
           id={`docs-toggle-${pension.id}`}
         >
           <FileText size={14} aria-hidden="true" />
-          {showDocs ? 'Hide Documents' : 'Required Documents'}
+          {showDocs ? t('common.hideDocs') : t('common.requiredDocs')}
         </button>
         <button
           type="button"
@@ -241,7 +244,7 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
           style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
         >
           <Volume2 size={12} style={{ color: '#7C3AED' }} />
-          Read Aloud
+          {t('common.readAloud')}
         </button>
         <button
           type="button"
@@ -251,7 +254,7 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
           style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
         >
           <Sparkles size={12} style={{ color: '#7C3AED' }} />
-          {explanation ? 'Hide Explanation' : 'Explain with AI'}
+          {explanation ? t('common.hideExplanation') : t('common.explainWithAi')}
         </button>
         <a
           href={pension.applyLink}
@@ -261,7 +264,7 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
           id={`apply-pension-${pension.id}`}
           aria-label={`Apply for ${pension.name} — opens official government website`}
         >
-          Apply Now
+          {t('common.applyNow')}
           <ExternalLink size={13} aria-hidden="true" />
         </a>
       </div>
@@ -272,6 +275,7 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
 /* ── Main Page ───────────────────────────────────────────── */
 export default function PensionPage() {
   const { profile, completion } = useProfile()
+  const { t } = useLanguage()
 
   const [search, setSearch] = useState('')
   const [selectedType, setSelectedType] = useState<PensionType | 'All'>('All')
@@ -299,22 +303,22 @@ export default function PensionPage() {
       {/* Header */}
       <div className="page-header">
         <div>
-          <h2 className="page-header__title">Pension Analyzer</h2>
+          <h2 className="page-header__title">{t('dashboard.pensionTitle')}</h2>
           <p className="page-header__sub">
             {profile
-              ? `${allMatched.length} pensions matched · ${eligibleCount} you are eligible for`
-              : 'Complete your profile to see pension eligibility'}
+              ? t('pension.subtitleMatched', { matched: allMatched.length, count: eligibleCount, defaultValue: `${allMatched.length} pensions matched · ${eligibleCount} you are eligible for` })
+              : t('dashboard.noMatches')}
           </p>
         </div>
         <div className="schemes-summary-badges">
           <span className="badge badge--blue">
             <HeartHandshake size={12} aria-hidden="true" />
-            {allMatched.length} Matched
+            {t('schemes.matchedBadge', { count: allMatched.length, defaultValue: `${allMatched.length} Matched` })}
           </span>
           {eligibleCount > 0 && (
             <span className="badge badge--success">
               <CheckCircle size={12} aria-hidden="true" />
-              {eligibleCount} Eligible
+              {t('pension.eligibleBadge', { count: eligibleCount, defaultValue: `${eligibleCount} Eligible` })}
             </span>
           )}
         </div>
@@ -330,7 +334,7 @@ export default function PensionPage() {
           <input
             id="pension-search"
             type="search"
-            placeholder="Search pensions by name, authority or type…"
+            placeholder={t('pension.searchPlaceholder', { defaultValue: 'Search pensions by name, authority or type…' })}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="search-field__input"
@@ -346,18 +350,18 @@ export default function PensionPage() {
             aria-pressed={selectedType === 'All'}
             id="pension-type-all"
           >
-            All Types
+            {t('pension.allTypes', { defaultValue: 'All Types' })}
           </button>
-          {PENSION_TYPES.map((t) => (
+          {PENSION_TYPES.map((tVal) => (
             <button
-              key={t}
+              key={tVal}
               type="button"
-              className={`chip ${selectedType === t ? 'chip--active' : ''}`}
-              onClick={() => setSelectedType(t)}
-              aria-pressed={selectedType === t}
-              id={`pension-type-${t.toLowerCase().replace(/\s+/g, '-')}`}
+              className={`chip ${selectedType === tVal ? 'chip--active' : ''}`}
+              onClick={() => setSelectedType(tVal)}
+              aria-pressed={selectedType === tVal}
+              id={`pension-type-${tVal.toLowerCase().replace(/\s+/g, '-')}`}
             >
-              {PENSION_TYPE_META[t].emoji} {t}
+              {PENSION_TYPE_META[tVal].emoji} {tVal}
             </button>
           ))}
         </div>
@@ -366,8 +370,8 @@ export default function PensionPage() {
       {/* Result count */}
       {(search || selectedType !== 'All') && (
         <p className="schemes-result-count" role="status" aria-live="polite">
-          Showing <strong>{filtered.length}</strong> pension{filtered.length !== 1 ? 's' : ''}
-          {search && ` for "${search}"`}
+          {t('pension.showingResults', { count: filtered.length, defaultValue: `Showing ${filtered.length} pensions` })}
+          {search && t('schemes.forSearch', { search, defaultValue: ` for "${search}"` })}
         </p>
       )}
 
@@ -376,13 +380,13 @@ export default function PensionPage() {
         <div className="empty-state" role="status">
           <HeartHandshake size={52} aria-hidden="true" className="empty-state__icon" />
           <p className="empty-state__text" style={{ fontSize: '1.05rem', fontWeight: 700 }}>
-            No profile found
+            {t('profile.notSetUp')}
           </p>
           <p className="empty-state__text">
-            Set up your profile so we can analyse your pension eligibility.
+            {t('pension.noProfileSub', { defaultValue: 'Set up your profile so we can analyse your pension eligibility.' })}
           </p>
           <Link to="/profile" className="btn btn--primary" id="pension-setup-profile">
-            Set Up Profile
+            {t('profile.setUpBtn')}
             <ChevronRight size={16} aria-hidden="true" />
           </Link>
         </div>
@@ -392,14 +396,14 @@ export default function PensionPage() {
       {profile && filtered.length === 0 && (
         <div className="empty-state" role="status">
           <HeartHandshake size={48} aria-hidden="true" className="empty-state__icon" />
-          <p className="empty-state__text">No pensions match your current filters.</p>
+          <p className="empty-state__text">{t('pension.noMatchFilters', { defaultValue: 'No pensions match your current filters.' })}</p>
           <button
             type="button"
             className="btn btn--outline"
             id="clear-pension-filters"
             onClick={() => { setSearch(''); setSelectedType('All') }}
           >
-            Clear Filters
+            {t('documents.clearFilters', { defaultValue: 'Clear Filters' })}
           </button>
         </div>
       )}
@@ -422,9 +426,7 @@ export default function PensionPage() {
           {/* Footer note */}
           <p className="schemes-footer-note">
             <Info size={13} aria-hidden="true" />
-            Pension data sourced from official government portals (nsap.nic.in and state NIC portals).
-            Benefits shown are indicative — actual amounts vary by state top-up. Click "Apply Now" to
-            visit the official government website.
+            {t('pension.footerNote', { defaultValue: 'Pension data sourced from official government portals (nsap.nic.in and state NIC portals). Benefits shown are indicative — actual amounts vary by state top-up. Click "Apply Now" to visit the official government website.' })}
           </p>
         </>
       )}
