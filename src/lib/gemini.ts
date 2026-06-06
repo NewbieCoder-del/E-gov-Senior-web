@@ -215,6 +215,8 @@ Task: Write a simple explanation paragraph summarizing why they qualify or what 
 
 /**
  * AI Service: Answer citizen questions using local context.
+ * Accepts pre-computed proactive context so Gemini responds
+ * with full situational awareness — zero extra API calls.
  */
 export async function askCopilot(
   userQuery: string,
@@ -226,6 +228,10 @@ export async function askCopilot(
     matchedPensions: Array<{ pension: { name: string; shortName: string }; score: number; isEligible: boolean }>
     matchedInsurances: Array<{ insurance: { name: string; shortName: string }; score: number; isEligible: boolean }>
     language?: 'en' | 'hi' | 'kn'
+    // Phase 14D: proactive context — injected from ProactiveContext, no extra Gemini calls
+    proactiveSummary?: string | null
+    nextActions?: string[]
+    healthScore?: number
   },
 ): Promise<string> {
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY
@@ -234,6 +240,22 @@ export async function askCopilot(
   }
 
   const langName = context.language === 'hi' ? 'Hindi' : context.language === 'kn' ? 'Kannada' : 'English'
+
+  // Build proactive context block only when data is available (no extra Gemini call)
+  const proactiveBlock = [
+    context.healthScore !== undefined
+      ? `- Profile Health Score: ${context.healthScore}/100`
+      : null,
+    context.nextActions && context.nextActions.length > 0
+      ? `- Top Recommended Actions: ${context.nextActions.join('; ')}`
+      : null,
+    context.proactiveSummary
+      ? `- AI Proactive Summary: ${context.proactiveSummary}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join('\n')
+
   const systemInstructions = `You are the E-Gov Citizen Copilot, a helpful, respectful, and patient AI assistant designed for senior citizens in India.
 Use the provided local context as your source of truth. Always respond in simple, direct language in a few short sentences.
 Do not reference JSON structure or raw code. Address the user directly.
@@ -246,6 +268,7 @@ Citizen Context:
 - Matched Schemes: ${JSON.stringify(context.matchedSchemes.slice(0, 5))}
 - Matched Pensions: ${JSON.stringify(context.matchedPensions.slice(0, 5))}
 - Matched Insurances: ${JSON.stringify(context.matchedInsurances.slice(0, 5))}
+${proactiveBlock ? `\nProactive Intelligence (pre-computed, use to guide answers):\n${proactiveBlock}` : ''}
 `
 
   try {
@@ -282,3 +305,4 @@ Citizen Context:
     return 'An error occurred while calling the copilot assistant. Please check your connection and try again.'
   }
 }
+

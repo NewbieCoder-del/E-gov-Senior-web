@@ -9,15 +9,19 @@ import {
   Clock,
   AlertCircle,
   ChevronRight,
-  User,
   Star,
   ExternalLink,
   ShieldCheck,
+  Sparkles,
+  Volume2,
+  RefreshCw,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useProfile } from '../contexts/ProfileContext'
 import { useLanguage } from '../contexts/LanguageContext'
+import { useProactive } from '../contexts/ProactiveContext'
+import { useAccessibility } from '../contexts/AccessibilityContext'
 import { SCHEMES } from '../data/schemes'
 import { matchSchemes, getTopRecommendations, scoreColorClass } from '../lib/schemesMatcher'
 import { matchPensions, getTopPensionRecommendations, PENSION_TYPE_META } from '../lib/pensionMatcher'
@@ -38,31 +42,44 @@ const activities = [
   { id: 4, status: 'success', icon: CheckCircle, title: 'Pension credit processed', time: '5 days ago', color: 'success' },
 ]
 
-/* ── Profile Completion Ring SVG ─────────────────────────── */
-function CompletionRing({ percent }: { percent: number }) {
+/* ── Profile Health Ring SVG ──────────────────────────────── */
+function HealthRing({ score }: { score: number }) {
   const r = 28
   const circ = 2 * Math.PI * r
-  const dashOffset = circ * (1 - percent / 100)
-  const color = percent >= 80 ? '#22C55E' : percent >= 40 ? '#1E4E8C' : '#F59E0B'
+  const dashOffset = circ * (1 - score / 100)
+  const color = score >= 85 ? '#10B981' : score >= 55 ? '#F59E0B' : '#EF4444'
 
   return (
-    <svg viewBox="0 0 70 70" className="dash-completion-ring__svg" aria-hidden="true">
-      <circle cx="35" cy="35" r={r} className="completion-ring__track" />
-      <circle
-        cx="35" cy="35" r={r}
-        className="completion-ring__fill"
-        strokeDasharray={`${circ}`}
-        strokeDashoffset={`${dashOffset}`}
-        style={{ stroke: color }}
-      />
-    </svg>
+    <div style={{ position: 'relative', width: '85px', height: '85px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <svg viewBox="0 0 70 70" className="dash-completion-ring__svg" aria-hidden="true" style={{ width: '100%', height: '100%' }}>
+        <circle cx="35" cy="35" r={r} className="completion-ring__track" />
+        <circle
+          cx="35" cy="35" r={r}
+          className="completion-ring__fill"
+          strokeDasharray={`${circ}`}
+          strokeDashoffset={`${dashOffset}`}
+          style={{ stroke: color, strokeLinecap: 'round', transition: 'stroke-dashoffset 0.5s ease-in-out' }}
+        />
+      </svg>
+      <span style={{ position: 'absolute', fontSize: '1.25rem', fontWeight: 800, color: '#1E293B' }}>{score}</span>
+    </div>
   )
 }
 
 export default function DashboardPage() {
   const { user } = useAuth()
-  const { profile, completion } = useProfile()
+  const { profile } = useProfile()
   const { t } = useLanguage()
+  const { speak } = useAccessibility()
+  const {
+    health,
+    nextActions,
+    tasks,
+    aiSummary,
+    loadingSummary,
+    refreshProactiveData,
+  } = useProactive()
+
   const [docCount, setDocCount] = useState<number | null>(null)
 
   useEffect(() => {
@@ -91,7 +108,7 @@ export default function DashboardPage() {
   return (
     <div className="page dashboard-page">
       {/* Welcome banner */}
-      <div className="welcome-banner">
+      <div className="welcome-banner" style={{ marginBottom: '1.5rem' }}>
         <div className="welcome-banner__text">
           <h2 className="welcome-banner__title">{t('dashboard.subtitle', { name: firstName })}</h2>
         </div>
@@ -101,43 +118,283 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* ── Profile Completion Card ─────────────────────────── */}
-      <section aria-labelledby="completion-heading">
-        <div className="dash-completion-card" role="article">
-          <div className="dash-completion-card__ring" aria-label={`Profile ${completion.percent}% complete`}>
-            <CompletionRing percent={completion.percent} />
-            <span className="dash-completion-card__pct">{completion.percent}%</span>
-          </div>
-
-          <div className="dash-completion-card__body">
-            <h2 id="completion-heading" className="dash-completion-card__title">
-              {t('dashboard.profileCompletion')}
-            </h2>
-            <p className="dash-completion-card__sub">
-              {completion.percent === 100
-                ? t('dashboard.profileComplete')
-                : completion.missingLabels.length > 0
-                  ? t('profile.missingFields', { fields: completion.missingLabels.join(', ') })
-                  : t('dashboard.noMatches')}
-            </p>
-            <div className="dash-completion-card__bar-wrap" aria-hidden="true">
-              <div
-                className="dash-completion-card__bar"
-                style={{ width: `${completion.percent}%` }}
-              />
+      {/* ── FLAGSHIP PROACTIVE AI COMMAND CENTER ────────────────── */}
+      <section aria-label="Proactive AI Command Center" style={{ marginBottom: '2.5rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1.5rem', alignItems: 'start' }}>
+          
+          {/* Left Panel: Insights + Actions */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+            
+            {/* AI Insights panel */}
+            <div className="card" style={{ padding: '1.5rem', background: 'linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%)', border: '1px solid #BFDBFE', borderRadius: '1rem', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.8rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#1E40AF', fontSize: '1.1rem', fontWeight: 700 }}>
+                  <Sparkles size={18} style={{ color: '#2563EB' }} />
+                  {t('proactive.insightsTitle')}
+                </h3>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button
+                    onClick={() => refreshProactiveData()}
+                    className="btn btn--outline"
+                    style={{ padding: '0.3rem 0.6rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.3rem', background: '#FFFFFF', height: 'auto', border: '1px solid #BFDBFE' }}
+                    title={t('proactive.refreshBtn')}
+                    disabled={loadingSummary}
+                  >
+                    <RefreshCw size={12} className={loadingSummary ? 'spin' : ''} />
+                    {t('proactive.refreshBtn')}
+                  </button>
+                  {aiSummary && (
+                    <button
+                      onClick={() => speak(aiSummary, t('proactive.insightsTitle'))}
+                      className="btn btn--outline"
+                      style={{ padding: '0.3rem 0.6rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.3rem', background: '#FFFFFF', height: 'auto', border: '1px solid #BFDBFE' }}
+                    >
+                      <Volume2 size={12} style={{ color: '#2563EB' }} />
+                      {t('proactive.readAloudSummary')}
+                    </button>
+                  )}
+                </div>
+              </div>
+              
+              {loadingSummary ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#64748B', fontSize: '0.9rem', padding: '1rem 0' }}>
+                  <RefreshCw size={16} className="spin" />
+                  <span>{t('proactive.loadingSummary')}</span>
+                </div>
+              ) : (
+                <p style={{ margin: 0, color: '#1E293B', fontSize: '0.92rem', lineHeight: 1.6, fontWeight: 500 }}>
+                  {aiSummary}
+                </p>
+              )}
             </div>
+
+            {/* Next Best Actions */}
+            <div className="card animate-fade-in-up" style={{ padding: '1.5rem', borderRadius: '1rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#1E293B', marginBottom: '0.3rem' }}>
+                {t('proactive.nbaTitle')}
+              </h3>
+              <p style={{ margin: 0, fontSize: '0.8rem', color: '#64748B', marginBottom: '1.2rem' }}>
+                {t('proactive.nbaSubtitle')}
+              </p>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                {nextActions.length === 0 ? (
+                  <p style={{ margin: 0, fontSize: '0.88rem', color: '#64748B', fontStyle: 'italic' }}>
+                    {t('proactive.nbaAllComplete')}
+                  </p>
+                ) : (
+                  nextActions.map((nba) => {
+                    const isHigh = nba.priority === 'HIGH'
+                    const isMed = nba.priority === 'MEDIUM'
+                    const badgeColor = isHigh ? '#EF4444' : isMed ? '#D97706' : '#2563EB'
+                    const badgeBg = isHigh ? '#FEE2E2' : isMed ? '#FEF3C7' : '#EFF6FF'
+                    const priorityText = isHigh 
+                      ? t('proactive.nbaHighPriority') 
+                      : isMed 
+                        ? t('proactive.nbaMediumPriority') 
+                        : t('proactive.nbaLowPriority')
+
+                    return (
+                      <div
+                        key={nba.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          justifyContent: 'space-between',
+                          gap: '1rem',
+                          padding: '1rem',
+                          border: '1px solid #E2E8F0',
+                          borderRadius: '0.75rem',
+                          background: '#FAFAFA',
+                          transition: 'transform 0.2s',
+                        }}
+                        className="hover-lift"
+                      >
+                        <div style={{ flex: 1 }}>
+                          <span
+                            style={{
+                              display: 'inline-block',
+                              fontSize: '0.7rem',
+                              fontWeight: 700,
+                              color: badgeColor,
+                              background: badgeBg,
+                              padding: '0.15rem 0.45rem',
+                              borderRadius: '0.375rem',
+                              marginBottom: '0.4rem',
+                            }}
+                          >
+                            {priorityText}
+                          </span>
+                          <h4 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700, color: '#1E293B' }}>{nba.action}</h4>
+                          <p style={{ margin: 0, fontSize: '0.78rem', color: '#475569', marginTop: '0.2rem', lineHeight: 1.4 }}>{nba.reason}</p>
+                        </div>
+                        <Link
+                          to={nba.targetPath}
+                          className="btn btn--outline"
+                          style={{ alignSelf: 'center', padding: '0.4rem 0.8rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.2rem', whiteSpace: 'nowrap', height: 'auto' }}
+                        >
+                        {t('proactive.takeAction')}
+                          <ChevronRight size={12} />
+                        </Link>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Smart Task Checklist */}
+            <div className="card" style={{ padding: '1.5rem', borderRadius: '1rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#1E293B', marginBottom: '0.3rem' }}>
+                {t('proactive.tasksTitle')}
+              </h3>
+              <p style={{ margin: 0, fontSize: '0.8rem', color: '#64748B', marginBottom: '1.2rem' }}>
+                {t('proactive.tasksSubtitle')}
+              </p>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {tasks.map((task) => (
+                  <div
+                    key={task.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.75rem',
+                      padding: '0.5rem 0',
+                      borderBottom: '1px solid #F1F5F9',
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: '20px',
+                        height: '20px',
+                        borderRadius: '4px',
+                        border: task.isCompleted ? 'none' : '2px solid #CBD5E1',
+                        background: task.isCompleted ? '#10B981' : 'transparent',
+                        color: '#FFFFFF',
+                      }}
+                    >
+                      {task.isCompleted && <span style={{ fontSize: '0.75rem', fontWeight: 'bold' }}>✓</span>}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '0.88rem',
+                        fontWeight: 500,
+                        color: task.isCompleted ? '#94A3B8' : '#334155',
+                        textDecoration: task.isCompleted ? 'line-through' : 'none',
+                      }}
+                    >
+                      {task.label}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
           </div>
 
-          <Link
-            to="/profile"
-            id="ql-complete-profile"
-            className="btn btn--outline dash-completion-card__cta"
-            aria-label="Go to profile page"
-          >
-            <User size={16} aria-hidden="true" />
-            {completion.percent === 100 ? t('dashboard.viewProfile') : t('dashboard.completeProfile')}
-            <ChevronRight size={14} aria-hidden="true" />
-          </Link>
+          {/* Right Panel: Health + Opportunities */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+            
+            {/* Profile Health Card */}
+            <div className="card" style={{ padding: '1.5rem', borderRadius: '1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#1E293B', marginBottom: '0.2rem' }}>
+                {t('proactive.healthTitle')}
+              </h3>
+              <p style={{ margin: 0, fontSize: '0.75rem', color: '#64748B', marginBottom: '1.2rem' }}>
+                {t('proactive.healthDesc')}
+              </p>
+
+              <HealthRing score={health.score} />
+
+              <span
+                style={{
+                  display: 'inline-block',
+                  fontSize: '0.75rem',
+                  fontWeight: 700,
+                  color: health.score >= 85 ? '#047857' : health.score >= 55 ? '#B45309' : '#B91C1C',
+                  background: health.score >= 85 ? '#D1FAE5' : health.score >= 55 ? '#FEF3C7' : '#FEE2E2',
+                  padding: '0.25rem 0.6rem',
+                  borderRadius: '0.5rem',
+                  marginTop: '0.8rem',
+                  marginBottom: '1.2rem',
+                }}
+              >
+                {health.score >= 85 
+                  ? t('proactive.healthBadgeExcellent') 
+                  : health.score >= 55 
+                    ? t('proactive.healthBadgeGood') 
+                    : t('proactive.healthBadgeNeedsWork')}
+              </span>
+
+              {/* Strengths & Missing split */}
+              <div style={{ width: '100%', textAlign: 'left' }}>
+                <div style={{ marginBottom: '0.8rem' }}>
+                  <p style={{ margin: 0, fontSize: '0.75rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', marginBottom: '0.4rem' }}>
+                    {t('proactive.healthReasons')}
+                  </p>
+                  {health.reasons.length === 0 ? (
+                    <p style={{ margin: 0, fontSize: '0.8rem', color: '#94A3B8' }}>{t('proactive.healthNoneYet')}</p>
+                  ) : (
+                    <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+                      {health.reasons.map((r, idx) => (
+                        <li key={idx} style={{ fontSize: '0.8rem', color: '#065F46', display: 'flex', alignItems: 'center', gap: '0.3rem', padding: '0.15rem 0' }}>
+                          <span style={{ color: '#10B981', fontWeight: 'bold' }}>✓</span> {r}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div>
+                  <p style={{ margin: 0, fontSize: '0.75rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', marginBottom: '0.4rem' }}>
+                    {t('proactive.healthMissing')}
+                  </p>
+                  {health.missing.length === 0 ? (
+                    <p style={{ margin: 0, fontSize: '0.8rem', color: '#10B981', fontWeight: 600 }}>✓ {t('proactive.healthAllChecks')}</p>
+                  ) : (
+                    <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+                      {health.missing.map((m, idx) => (
+                        <li key={idx} style={{ fontSize: '0.8rem', color: '#991B1B', display: 'flex', alignItems: 'center', gap: '0.3rem', padding: '0.15rem 0' }}>
+                          <span style={{ color: '#EF4444', fontWeight: 'bold' }}>✗</span> {m}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Benefit Opportunities Summary */}
+            <div className="card" style={{ padding: '1.5rem', borderRadius: '1rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#1E293B', marginBottom: '0.2rem' }}>
+                {t('proactive.opportunityTitle')}
+              </h3>
+              <p style={{ margin: 0, fontSize: '0.75rem', color: '#64748B', marginBottom: '1.2rem' }}>
+                {t('proactive.opportunitySubtitle')}
+              </p>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.8rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.6rem 0.8rem', border: '1px solid #E2E8F0', borderRadius: '0.5rem', background: '#FAFAFA' }}>
+                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#475569' }}>Schemes Matched</span>
+                  <span style={{ fontSize: '0.95rem', fontWeight: 800, color: '#0F766E', background: '#CCFBF1', padding: '0.15rem 0.5rem', borderRadius: '0.25rem' }}>{matchedSchemes.length}</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.6rem 0.8rem', border: '1px solid #E2E8F0', borderRadius: '0.5rem', background: '#FAFAFA' }}>
+                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#475569' }}>Pensions Eligible</span>
+                  <span style={{ fontSize: '0.95rem', fontWeight: 800, color: '#B45309', background: '#FEF3C7', padding: '0.15rem 0.5rem', borderRadius: '0.25rem' }}>{eligiblePensionCount}</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.6rem 0.8rem', border: '1px solid #E2E8F0', borderRadius: '0.5rem', background: '#FAFAFA' }}>
+                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#475569' }}>Insurance Eligible</span>
+                  <span style={{ fontSize: '0.95rem', fontWeight: 800, color: '#6D28D9', background: '#F3E8FF', padding: '0.15rem 0.5rem', borderRadius: '0.25rem' }}>{eligibleInsuranceCount}</span>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
         </div>
       </section>
 

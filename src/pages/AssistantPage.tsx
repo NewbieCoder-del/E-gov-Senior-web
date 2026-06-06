@@ -1,13 +1,13 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { MessageSquare, Send, Bot, User, Sparkles, Mic, MicOff, Volume2, AlertCircle } from 'lucide-react'
 import { useProfile } from '../contexts/ProfileContext'
-import { fetchDocuments } from '../lib/documents'
 import { askCopilot } from '../lib/gemini'
 import { SCHEMES } from '../data/schemes'
 import { matchSchemes } from '../lib/schemesMatcher'
 import { PENSIONS, matchPensions } from '../lib/pensionMatcher'
 import { INSURANCE, matchInsurance } from '../lib/insuranceMatcher'
 import { useAccessibility } from '../contexts/AccessibilityContext'
+import { useProactive } from '../contexts/ProactiveContext'
 import { useNavigate } from 'react-router-dom'
 import { getSpeechRecognition, isSpeechRecognitionSupported } from '../lib/speech'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -23,44 +23,87 @@ function formatTime() {
   return new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
 }
 
+/**
+ * Builds a proactive opening greeting deterministically from pre-computed data.
+ * NO Gemini call — uses existing ProactiveContext values only.
+ */
+function buildProactiveGreeting(
+  schemeCount: number,
+  healthScore: number,
+  topAction: string | null,
+  t: (key: string, params?: Record<string, string | number>) => string,
+): string {
+  if (schemeCount > 0 && topAction) {
+    return t('assistant.proactiveGreeting', {
+      schemeCount,
+      healthScore,
+      topAction,
+    })
+  }
+  return t('assistant.proactiveGreetingSimple')
+}
+
 export default function AssistantPage() {
   const { profile } = useProfile()
   const { speak } = useAccessibility()
   const { t, language } = useLanguage()
   const navigate = useNavigate()
 
+  // Phase 14E: Matched lists computed from profile (still needed for copilot context and greeting)
+  // Documents already come from ProactiveContext — no duplicate fetch
+  const matchedSchemes = useMemo(() => matchSchemes(profile, SCHEMES), [profile])
+  const matchedPensions = useMemo(() => matchPensions(profile, PENSIONS), [profile])
+  const matchedInsurances = useMemo(() => matchInsurance(profile, INSURANCE), [profile])
+
+  // Phase 14E: consume ProactiveContext — eliminates all duplicate computations
+  const {
+    documents,
+    nextActions,
+    health,
+    aiSummary,
+  } = useProactive()
+
+  // Build proactive greeting once (deterministic — no Gemini call)
+  const topAction = nextActions.length > 0 ? nextActions[0].action : null
+
+  const proactiveGreeting = useMemo(
+    () => buildProactiveGreeting(matchedSchemes.length, health.score, topAction, t),
+    // Recompute only if language changes, health data changes or scheme count changes
+    [language, health.score, topAction, matchedSchemes.length, t]
+  )
+
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 'm0',
       role: 'assistant',
-      content: t('assistant.welcome'),
+      content: proactiveGreeting,
       time: 'Now',
     }
   ])
   const [input, setInput] = useState('')
   const [isTyping, setIsTyping] = useState(false)
-  const [documents, setDocuments] = useState<Array<{ file_name: string; category: string }>>([])
 
   // Speech to Text State
   const [isListening, setIsListening] = useState(false)
   const [listeningError, setListeningError] = useState<string | null>(null)
   const [transcriptPreview, setTranscriptPreview] = useState('')
   const recognitionRef = useRef<any>(null)
-  
+
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  // Sync welcome message content when language changes
+  // Sync opening greeting when language switches (rebuild deterministically)
   useEffect(() => {
     setMessages((prev) =>
       prev.map((msg) => {
         if (msg.id === 'm0') {
-          return { ...msg, content: t('assistant.welcome') }
+          return { ...msg, content: buildProactiveGreeting(matchedSchemes.length, health.score, topAction, t) }
         }
         return msg
       })
     )
-  }, [language, t])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [language, health.score, topAction, matchedSchemes.length])
 
   const suggestions = [
     t('assistant.s1'),
@@ -70,31 +113,13 @@ export default function AssistantPage() {
   ]
 
   useEffect(() => {
-    let active = true
-    async function loadDocs() {
-      const { data } = await fetchDocuments()
-      if (active) {
-        setDocuments(data || [])
-      }
-    }
-    loadDocs()
-    return () => {
-      active = false
-    }
-  }, [])
-
-  const matchedSchemes = useMemo(() => matchSchemes(profile, SCHEMES), [profile])
-  const matchedPensions = useMemo(() => matchPensions(profile, PENSIONS), [profile])
-  const matchedInsurances = useMemo(() => matchInsurance(profile, INSURANCE), [profile])
-
-  useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, isTyping])
 
   const startListening = () => {
     setListeningError(null)
     setTranscriptPreview('')
-    
+
     if (!isSpeechRecognitionSupported()) {
       setListeningError('Speech recognition is not supported in this browser.')
       return
@@ -219,6 +244,7 @@ export default function AssistantPage() {
           content: m.content,
         }))
 
+      // Phase 14E: pass proactive context — no extra Gemini call, injected into system prompt
       const context = {
         profile,
         documents: documents.map(d => ({ file_name: d.file_name, category: d.category })),
@@ -226,11 +252,15 @@ export default function AssistantPage() {
         matchedPensions: matchedPensions.map(m => ({ pension: { name: m.pension.name, shortName: m.pension.shortName }, score: m.score, isEligible: m.isEligible })),
         matchedInsurances: matchedInsurances.map(m => ({ insurance: { name: m.insurance.name, shortName: m.insurance.shortName }, score: m.score, isEligible: m.isEligible })),
         language,
+        // Proactive intelligence (pre-computed, no extra Gemini call)
+        proactiveSummary: aiSummary,
+        nextActions: nextActions.map(a => a.action),
+        healthScore: health.score,
       }
 
       const replyText = await askCopilot(trimmed, history, context)
       const isOfflineMessage = replyText.includes('offline') || replyText.includes('error occurred')
-      const finalReply = isOfflineMessage ? getPlaceholderReply(trimmed) : replyText
+      const finalReply = isOfflineMessage ? getPlaceholderReply(trimmed, language) : replyText
 
       const reply: Message = {
         id: `m${Date.now() + 1}`,
@@ -239,14 +269,14 @@ export default function AssistantPage() {
         time: formatTime(),
       }
       setMessages((prev) => [...prev, reply])
-      
+
       // Auto read response aloud
       speak(finalReply, t('common.readAloud'))
     } catch (err) {
       const reply: Message = {
         id: `m${Date.now() + 1}`,
         role: 'assistant',
-        content: getPlaceholderReply(trimmed),
+        content: getPlaceholderReply(trimmed, language),
         time: formatTime(),
       }
       setMessages((prev) => [...prev, reply])
@@ -256,11 +286,12 @@ export default function AssistantPage() {
     }
   }
 
-  // Cleanup speech synthesis if user navigates away
+  // Cleanup speech recognition on unmount
   useEffect(() => {
     return () => {
       stopListening()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   return (
@@ -411,8 +442,34 @@ export default function AssistantPage() {
   )
 }
 
-function getPlaceholderReply(question: string): string {
+/**
+ * Language-aware deterministic fallback reply when Gemini is offline.
+ * NO Gemini call — pure deterministic logic.
+ */
+function getPlaceholderReply(question: string, language: 'en' | 'hi' | 'kn' = 'en'): string {
   const q = question.toLowerCase()
+
+  if (language === 'hi') {
+    if (q.includes('scheme') || q.includes('योजना') || q.includes('eligible') || q.includes('पात्र'))
+      return 'आपकी प्रोफ़ाइल के आधार पर, आप PM-KISAN, Ayushman Bharat और MGNREGA के लिए पात्र हो सकते हैं। क्या आप इनमें से किसी के बारे में विस्तार जानना चाहते हैं?'
+    if (q.includes('pension') || q.includes('पेंशन'))
+      return 'NSAP वृद्धावस्था पेंशन योजना के तहत आपकी पेंशन सक्रिय है। मासिक ₹1,000 आपके पंजीकृत बैंक खाते में जमा होती है।'
+    if (q.includes('document') || q.includes('दस्तावेज़'))
+      return 'दस्तावेज़ अपलोड करने के लिए, दस्तावेज़ अनुभाग में जाएं और "दस्तावेज़ अपलोड करें" पर क्लिक करें।'
+    return 'धन्यवाद! कृपया थोड़ी देर बाद पुनः प्रयास करें। आपकी प्रोफ़ाइल के आधार पर डैशबोर्ड पर अनुशंसाएं उपलब्ध हैं।'
+  }
+
+  if (language === 'kn') {
+    if (q.includes('scheme') || q.includes('ಯೋಜನೆ') || q.includes('eligible') || q.includes('ಅರ್ಹ'))
+      return 'ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಆಧಾರದ ಮೇಲೆ, ನೀವು PM-KISAN, Ayushman Bharat ಮತ್ತು MGNREGA ಗೆ ಅರ್ಹರಾಗಿರಬಹುದು. ಇವುಗಳಲ್ಲಿ ಯಾವುದಾದರೂ ವಿವರ ಬೇಕೇ?'
+    if (q.includes('pension') || q.includes('ಪಿಂಚಣಿ'))
+      return 'NSAP ವೃದ್ಧಾಪ್ಯ ಪಿಂಚಣಿ ಯೋಜನೆಯಡಿ ನಿಮ್ಮ ಪಿಂಚಣಿ ಸಕ್ರಿಯವಾಗಿದೆ. ಮಾಸಿಕ ₹1,000 ನಿಮ್ಮ ನೋಂದಾಯಿತ ಬ್ಯಾಂಕ್ ಖಾತೆಗೆ ಜಮೆಯಾಗುತ್ತದೆ.'
+    if (q.includes('document') || q.includes('ದಾಖಲೆ'))
+      return 'ದಾಖಲೆ ಅಪ್‌ಲೋಡ್ ಮಾಡಲು, ದಾಖಲೆಗಳ ವಿಭಾಗಕ್ಕೆ ಹೋಗಿ ಮತ್ತು "ದಾಖಲೆ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ" ಕ್ಲಿಕ್ ಮಾಡಿ.'
+    return 'ಧನ್ಯವಾದ! ದಯವಿಟ್ಟು ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ. ನಿಮ್ಮ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ಶಿಫಾರಸುಗಳು ಲಭ್ಯವಿವೆ.'
+  }
+
+  // English fallback (default)
   if (q.includes('scheme') || q.includes('eligible'))
     return 'Based on your profile, you may be eligible for PM-KISAN, Ayushman Bharat, and MGNREGA. Would you like details on any of these schemes?'
   if (q.includes('pension'))
@@ -421,5 +478,5 @@ function getPlaceholderReply(question: string): string {
     return 'To upload a document, go to the Documents section and click "Upload Document". Accepted formats are PDF, JPG, and PNG (max 5 MB each).'
   if (q.includes('ayushman'))
     return 'To apply for Ayushman Bharat PM-JAY, visit the Schemes page and click "Apply Now" next to Ayushman Bharat. You\'ll need your Aadhaar and ration card.'
-  return 'Thank you for your question! I\'m currently in placeholder mode. The full AI integration with Gemini will be available in the next phase. Is there anything else I can help you with?'
+  return 'Thank you for your question. I\'m currently offline. Please check your dashboard for personalized recommendations, or try again shortly.'
 }
