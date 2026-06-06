@@ -14,9 +14,11 @@ import {
   Search,
   Loader2,
   Sparkles,
+  Volume2,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useProfile } from '../contexts/ProfileContext'
+import { useAccessibility } from '../contexts/AccessibilityContext'
 import {
   PENSIONS,
   matchPensions,
@@ -73,6 +75,7 @@ function IncompleteBanner({ percent, missing }: { percent: number; missing: stri
 function PensionCard({ matched }: { matched: MatchedPension }) {
   const { pension, score, reasons, caveats, isEligible } = matched
   const { profile } = useProfile()
+  const { speak } = useAccessibility()
   const [showDocs, setShowDocs] = useState(false)
   const [explanation, setExplanation] = useState('')
   const [loadingExpl, setLoadingExpl] = useState(false)
@@ -91,6 +94,11 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
     const text = await explainEligibility(profile, pension, 'Pension', score, reasons, caveats)
     setExplanation(text)
     setLoadingExpl(false)
+  }
+
+  const handleReadAloud = () => {
+    const narrative = `Pension scheme name: ${pension.name}. Monthly Amount: ${pension.monthlyAmount}. Match Score: ${score} percent. ${isEligible ? 'You are eligible.' : ''} ${reasons.length > 0 ? 'Why you qualify: ' + reasons.join(', ') : ''} Required documents include: ${pension.documents.join(', ')}.`
+    speak(narrative, pension.name)
   }
 
   return (
@@ -213,7 +221,7 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
       )}
 
       {/* Footer actions */}
-      <div className="pension-card__footer">
+      <div className="pension-card__footer" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
         <button
           type="button"
           className="btn btn--outline pension-docs-btn"
@@ -224,6 +232,16 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
         >
           <FileText size={14} aria-hidden="true" />
           {showDocs ? 'Hide Documents' : 'Required Documents'}
+        </button>
+        <button
+          type="button"
+          className="btn btn--outline"
+          onClick={handleReadAloud}
+          id={`speak-pension-${pension.id}`}
+          style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+        >
+          <Volume2 size={12} style={{ color: '#7C3AED' }} />
+          Read Aloud
         </button>
         <button
           type="button"

@@ -2098,3 +2098,184 @@
   .profile-form__actions { flex-direction: column-reverse; }
   .profile-form__actions .btn { width: 100%; justify-content: center; }
 }
+
+/* ============================================================
+   Phase 12 – Voice Assistant & Accessibility Mode
+   ============================================================ */
+
+/* ── Senior Mode (Larger fonts, touch targets, and spacings) ── */
+.senior-mode {
+  font-size: 1.25rem !important;
+}
+
+.senior-mode p,
+.senior-mode li,
+.senior-mode span,
+.senior-mode button,
+.senior-mode input,
+.senior-mode select,
+.senior-mode textarea,
+.senior-mode dt,
+.senior-mode dd,
+.senior-mode label {
+  font-size: 1.15rem !important;
+  line-height: 1.65 !important;
+}
+
+.senior-mode h1,
+.senior-mode h2,
+.senior-mode .page-header__title,
+.senior-mode .topbar__page-title {
+  font-size: 2.2rem !important;
+}
+
+.senior-mode h3,
+.senior-mode .panel-title,
+.senior-mode .scheme-card__name,
+.senior-mode .pension-card__name,
+.senior-mode .insurance-card__name {
+  font-size: 1.6rem !important;
+}
+
+/* Bigger touch targets */
+.senior-mode button,
+.senior-mode .btn,
+.senior-mode .chip,
+.senior-mode select,
+.senior-mode input,
+.senior-mode .toggle-switch {
+  padding: 0.85rem 1.6rem !important;
+  min-height: 54px !important;
+  font-weight: 700 !important;
+}
+
+.senior-mode .toggle-switch {
+  min-height: 28px !important;
+  min-width: 50px !important;
+  padding: 0 !important;
+}
+
+/* Bigger card spacing & margins */
+.senior-mode .scheme-card,
+.senior-mode .pension-card,
+.senior-mode .insurance-card,
+.senior-mode .info-panel {
+  padding: 2rem !important;
+  margin-bottom: 2rem !important;
+}
+
+.senior-mode .reason-list__item,
+.senior-mode .caveat-list__item,
+.senior-mode .scheme-benefits__item {
+  margin-bottom: 0.75rem !important;
+}
+
+/* ── High Contrast Mode (Pure dark on pure light text ratios) ── */
+.high-contrast {
+  --color-primary: #000000 !important;
+  --color-primary-50: #FFFFFF !important;
+  --color-primary-100: #000000 !important;
+  --color-primary-500: #000000 !important;
+  --color-primary-600: #000000 !important;
+  --color-primary-700: #000000 !important;
+  --color-secondary-50: #FFFFFF !important;
+  --color-secondary-700: #000000 !important;
+  --color-border: #000000 !important;
+  background-color: #FFFFFF !important;
+  color: #000000 !important;
+}
+
+.high-contrast .app-layout {
+  background-color: #FFFFFF !important;
+}
+
+.high-contrast .sidebar {
+  background-color: #000000 !important;
+  border-right: 4px solid #000000 !important;
+}
+
+.high-contrast .sidebar__nav-link {
+  color: #FFFFFF !important;
+  font-weight: 800 !important;
+}
+
+.high-contrast .sidebar__nav-link--active {
+  background-color: #FFFFFF !important;
+  color: #000000 !important;
+  border-left: 6px solid #000000 !important;
+  border-top: 1px solid #000000 !important;
+  border-bottom: 1px solid #000000 !important;
+  border-right: 1px solid #000000 !important;
+}
+
+.high-contrast .btn--primary {
+  background-color: #000000 !important;
+  color: #FFFFFF !important;
+  border: 3px solid #000000 !important;
+}
+
+.high-contrast .btn--outline {
+  border: 3px solid #000000 !important;
+  color: #000000 !important;
+  background-color: #FFFFFF !important;
+}
+
+.high-contrast .btn--outline:hover {
+  background-color: #000000 !important;
+  color: #FFFFFF !important;
+}
+
+.high-contrast .card,
+.high-contrast .scheme-card,
+.high-contrast .pension-card,
+.high-contrast .insurance-card,
+.high-contrast .info-panel,
+.high-contrast .ocr-paste-panel,
+.high-contrast .assistant-banner,
+.high-contrast .chat-message__bubble {
+  border: 3px solid #000000 !important;
+  background-color: #FFFFFF !important;
+  color: #000000 !important;
+}
+
+.high-contrast .chat-message__bubble {
+  background-color: #F8FAFC !important;
+}
+
+.high-contrast .chat-message--user .chat-message__bubble {
+  background-color: #EFF6FF !important;
+  border-color: #1E3A8A !important;
+}
+
+.high-contrast .badge,
+.high-contrast .tag,
+.high-contrast .scheme-level-badge,
+.high-contrast .scheme-score-pill,
+.high-contrast .pension-type-badge,
+.high-contrast .insurance-type-badge {
+  background-color: #000000 !important;
+  color: #FFFFFF !important;
+  border: 2px solid #000000 !important;
+}
+
+.high-contrast p,
+.high-contrast span,
+.high-contrast li,
+.high-contrast h1,
+.high-contrast h2,
+.high-contrast h3,
+.high-contrast label,
+.high-contrast input,
+.high-contrast select,
+.high-contrast td,
+.high-contrast th,
+.high-contrast dt,
+.high-contrast dd {
+  color: #000000 !important;
+}
+
+.high-contrast .skip-link:focus {
+  background-color: #000000 !important;
+  color: #FFFFFF !important;
+  outline: 3px solid #FFFFFF !important;
+}

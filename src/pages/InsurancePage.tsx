@@ -14,9 +14,11 @@ import {
   Search,
   Loader2,
   Sparkles,
+  Volume2,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useProfile } from '../contexts/ProfileContext'
+import { useAccessibility } from '../contexts/AccessibilityContext'
 import {
   INSURANCE,
   matchInsurance,
@@ -71,6 +73,7 @@ function IncompleteBanner({ percent, missing }: { percent: number; missing: stri
 function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
   const { insurance, score, reasons, caveats, isEligible } = matched
   const { profile } = useProfile()
+  const { speak } = useAccessibility()
   const [showDocs, setShowDocs] = useState(false)
   const [explanation, setExplanation] = useState('')
   const [loadingExpl, setLoadingExpl] = useState(false)
@@ -89,6 +92,11 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
     const text = await explainEligibility(profile, insurance, 'Insurance', score, reasons, caveats)
     setExplanation(text)
     setLoadingExpl(false)
+  }
+
+  const handleReadAloud = () => {
+    const narrative = `Insurance program name: ${insurance.name}. Coverage amount: ${insurance.coverageAmount}. Premium: ${insurance.premium}. Match Score: ${score} percent. ${isEligible ? 'You are eligible.' : ''} ${reasons.length > 0 ? 'Why you qualify: ' + reasons.join(', ') : ''} Required documents include: ${insurance.documents.join(', ')}.`
+    speak(narrative, insurance.name)
   }
 
   return (
@@ -211,7 +219,7 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
       )}
 
       {/* Footer actions */}
-      <div className="insurance-card__footer">
+      <div className="insurance-card__footer" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
         <button
           type="button"
           className="btn btn--outline insurance-docs-btn"
@@ -222,6 +230,16 @@ function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
         >
           <FileText size={14} aria-hidden="true" />
           {showDocs ? 'Hide Documents' : 'Required Documents'}
+        </button>
+        <button
+          type="button"
+          className="btn btn--outline"
+          onClick={handleReadAloud}
+          id={`speak-insurance-${insurance.id}`}
+          style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+        >
+          <Volume2 size={12} style={{ color: '#7C3AED' }} />
+          Read Aloud
         </button>
         <button
           type="button"

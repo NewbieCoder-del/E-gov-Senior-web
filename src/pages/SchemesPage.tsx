@@ -14,9 +14,11 @@ import {
   Users,
   Loader2,
   Sparkles,
+  Volume2,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useProfile } from '../contexts/ProfileContext'
+import { useAccessibility } from '../contexts/AccessibilityContext'
 import { SCHEMES } from '../data/schemes'
 import {
   matchSchemes,
@@ -77,6 +79,7 @@ function ScoreBar({ score, colorClass }: { score: number; colorClass: string }) 
 function SchemeCard({ matched }: { matched: MatchedScheme }) {
   const { scheme, score, reasons, caveats } = matched
   const { profile } = useProfile()
+  const { speak } = useAccessibility()
   const [expanded, setExpanded] = useState(false)
   const [explanation, setExplanation] = useState('')
   const [loadingExpl, setLoadingExpl] = useState(false)
@@ -94,6 +97,11 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
     const text = await explainEligibility(profile, scheme, 'Scheme', score, reasons, caveats)
     setExplanation(text)
     setLoadingExpl(false)
+  }
+
+  const handleReadAloud = () => {
+    const narrative = `Scheme name: ${scheme.name}. Category: ${scheme.category}. Match Score: ${score} percent. ${reasons.length > 0 ? 'Why you qualify: ' + reasons.join(', ') : ''} Benefits include: ${scheme.benefits.join(', ')}.`
+    speak(narrative, scheme.name)
   }
 
   return (
@@ -196,7 +204,7 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
       )}
 
       {/* Footer */}
-      <div className="scheme-card__footer">
+      <div className="scheme-card__footer" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
         <button
           type="button"
           className="btn btn--outline scheme-expand-btn"
@@ -211,6 +219,16 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
             aria-hidden="true"
             style={{ transform: expanded ? 'rotate(90deg)' : 'none', transition: 'transform 0.2s' }}
           />
+        </button>
+        <button
+          type="button"
+          className="btn btn--outline"
+          onClick={handleReadAloud}
+          id={`speak-${scheme.id}`}
+          style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+        >
+          <Volume2 size={12} style={{ color: '#7C3AED' }} />
+          Read Aloud
         </button>
         <button
           type="button"

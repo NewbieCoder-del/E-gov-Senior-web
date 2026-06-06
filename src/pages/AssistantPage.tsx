@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
-import { MessageSquare, Send, Bot, User, Sparkles } from 'lucide-react'
+import { MessageSquare, Send, Bot, User, Sparkles, Mic, MicOff, Volume2, AlertCircle } from 'lucide-react'
 import { useProfile } from '../contexts/ProfileContext'
 import { fetchDocuments } from '../lib/documents'
 import { askCopilot } from '../lib/gemini'
@@ -7,6 +7,9 @@ import { SCHEMES } from '../data/schemes'
 import { matchSchemes } from '../lib/schemesMatcher'
 import { PENSIONS, matchPensions } from '../lib/pensionMatcher'
 import { INSURANCE, matchInsurance } from '../lib/insuranceMatcher'
+import { useAccessibility } from '../contexts/AccessibilityContext'
+import { useNavigate } from 'react-router-dom'
+import { getSpeechRecognition, isSpeechRecognitionSupported } from '../lib/speech'
 
 interface Message {
   id: string
@@ -38,10 +41,19 @@ function formatTime() {
 
 export default function AssistantPage() {
   const { profile } = useProfile()
+  const { speak } = useAccessibility()
+  const navigate = useNavigate()
+
   const [messages, setMessages] = useState<Message[]>(initialMessages)
   const [input, setInput] = useState('')
   const [isTyping, setIsTyping] = useState(false)
   const [documents, setDocuments] = useState<Array<{ file_name: string; category: string }>>([])
+
+  // Speech to Text State
+  const [isListening, setIsListening] = useState(false)
+  const [listeningError, setListeningError] = useState<string | null>(null)
+  const [transcriptPreview, setTranscriptPreview] = useState('')
+  const recognitionRef = useRef<any>(null)
   
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -67,6 +79,109 @@ export default function AssistantPage() {
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, isTyping])
+
+  const startListening = () => {
+    setListeningError(null)
+    setTranscriptPreview('')
+    
+    if (!isSpeechRecognitionSupported()) {
+      setListeningError('Speech recognition is not supported in this browser.')
+      return
+    }
+
+    const SpeechRec = getSpeechRecognition()
+    if (!SpeechRec) {
+      setListeningError('Could not initialize Speech Recognition.')
+      return
+    }
+
+    SpeechRec.continuous = false
+    SpeechRec.interimResults = true
+    SpeechRec.lang = 'en-IN'
+
+    SpeechRec.onstart = () => {
+      setIsListening(true)
+    }
+
+    SpeechRec.onresult = (event: any) => {
+      const currentResultIndex = event.resultIndex
+      const transcript = event.results[currentResultIndex][0].transcript
+      setTranscriptPreview(transcript)
+    }
+
+    SpeechRec.onerror = (event: any) => {
+      console.error('Speech recognition error', event)
+      setIsListening(false)
+      if (event.error === 'not-allowed') {
+        setListeningError('Microphone permission was denied.')
+      } else {
+        setListeningError(`Speech recognition failed: ${event.error}`)
+      }
+    }
+
+    SpeechRec.onend = () => {
+      setIsListening(false)
+      setTranscriptPreview((prev) => {
+        if (prev.trim()) {
+          handleSpeechResult(prev)
+        }
+        return ''
+      })
+    }
+
+    recognitionRef.current = SpeechRec
+    SpeechRec.start()
+  }
+
+  const stopListening = () => {
+    if (recognitionRef.current) {
+      recognitionRef.current.stop()
+    }
+    setIsListening(false)
+  }
+
+  const handleSpeechResult = (text: string) => {
+    const cleanText = text.toLowerCase().trim()
+
+    // Voice shortcuts routing
+    if (cleanText.includes('open profile') || cleanText.includes('go to profile')) {
+      navigate('/profile')
+      return
+    }
+    if (
+      cleanText.includes('open documents') ||
+      cleanText.includes('go to documents') ||
+      cleanText.includes('open files') ||
+      cleanText.includes('go to files')
+    ) {
+      navigate('/documents')
+      return
+    }
+    if (cleanText.includes('open schemes') || cleanText.includes('go to schemes') || cleanText.includes('open finder')) {
+      navigate('/schemes')
+      return
+    }
+    if (cleanText.includes('open pension') || cleanText.includes('go to pension') || cleanText.includes('open analyzer')) {
+      navigate('/pension')
+      return
+    }
+    if (cleanText.includes('open insurance') || cleanText.includes('go to insurance') || cleanText.includes('open module')) {
+      navigate('/insurance')
+      return
+    }
+    if (
+      cleanText.includes('open dashboard') ||
+      cleanText.includes('go to dashboard') ||
+      cleanText.includes('go home') ||
+      cleanText.includes('open home')
+    ) {
+      navigate('/')
+      return
+    }
+
+    // Set text and send
+    handleSend(text)
+  }
 
   const handleSend = async (text: string = input) => {
     const trimmed = text.trim()
@@ -112,6 +227,9 @@ export default function AssistantPage() {
         time: formatTime(),
       }
       setMessages((prev) => [...prev, reply])
+      
+      // Auto read response aloud
+      speak(finalReply, 'Copilot Response')
     } catch (err) {
       const reply: Message = {
         id: `m${Date.now() + 1}`,
@@ -120,17 +238,25 @@ export default function AssistantPage() {
         time: formatTime(),
       }
       setMessages((prev) => [...prev, reply])
+      speak(reply.content, 'Copilot Response')
     } finally {
       setIsTyping(false)
     }
   }
+
+  // Cleanup speech synthesis if user navigates away
+  useEffect(() => {
+    return () => {
+      stopListening()
+    }
+  }, [])
 
   return (
     <div className="page assistant-page">
       {/* Info banner */}
       <div className="assistant-banner">
         <Sparkles size={18} aria-hidden="true" />
-        <p>Your AI Citizen Copilot is active and ready to help you with schemes, pensions, and documents.</p>
+        <p>Your AI Citizen Copilot is active. Click the microphone to ask questions or navigate the site using your voice.</p>
       </div>
 
       {/* Chat window */}
@@ -148,7 +274,21 @@ export default function AssistantPage() {
             </span>
 
             <div className="chat-message__bubble">
-              <p className="chat-message__content">{msg.content}</p>
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.5rem' }}>
+                <p className="chat-message__content" style={{ margin: 0 }}>{msg.content}</p>
+                {msg.role === 'assistant' && (
+                  <button
+                    type="button"
+                    onClick={() => speak(msg.content, 'Copilot Response')}
+                    className="btn btn--sm btn--ghost message-speak-btn"
+                    style={{ padding: '0.2rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#7C3AED', border: 'none', background: 'none', cursor: 'pointer' }}
+                    title="Read aloud"
+                    aria-label="Read this message aloud"
+                  >
+                    <Volume2 size={16} />
+                  </button>
+                )}
+              </div>
               <p className="chat-message__time">{msg.time}</p>
             </div>
           </div>
@@ -170,6 +310,21 @@ export default function AssistantPage() {
         <div ref={endRef} />
       </div>
 
+      {/* Transcript preview or error alerts */}
+      {isListening && transcriptPreview && (
+        <div className="transcript-preview" style={{ padding: '0.5rem 1rem', background: '#F1F5F9', borderLeft: '3px solid #7C3AED', fontSize: '0.85rem', color: '#475569', borderRadius: '4px', margin: '0.5rem 0' }}>
+          <p style={{ margin: 0, fontWeight: 'bold', fontSize: '0.75rem', textTransform: 'uppercase', color: '#64748B' }}>Listening…</p>
+          <p style={{ margin: '0.2rem 0 0' }}>"{transcriptPreview}"</p>
+        </div>
+      )}
+
+      {listeningError && (
+        <div className="listening-error" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem', background: '#FEF2F2', borderLeft: '3px solid #EF4444', fontSize: '0.85rem', color: '#B91C1C', borderRadius: '4px', margin: '0.5rem 0' }}>
+          <AlertCircle size={14} />
+          <p style={{ margin: 0 }}>{listeningError}</p>
+        </div>
+      )}
+
       {/* Suggestion chips */}
       <div className="suggestion-chips" role="group" aria-label="Quick questions">
         {suggestions.map((s) => (
@@ -190,8 +345,32 @@ export default function AssistantPage() {
         className="chat-input-bar"
         onSubmit={(e) => { e.preventDefault(); handleSend() }}
         aria-label="Send a message"
+        style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
       >
-        <div className="chat-input-field">
+        {/* Speak Toggle Button */}
+        {isListening ? (
+          <button
+            type="button"
+            onClick={stopListening}
+            className="btn btn--danger mic-btn listening animate-pulse"
+            style={{ borderRadius: '50%', minWidth: '46px', minHeight: '46px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
+            aria-label="Stop Listening"
+          >
+            <MicOff size={18} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={startListening}
+            className="btn btn--outline mic-btn"
+            style={{ borderRadius: '50%', minWidth: '46px', minHeight: '46px', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--color-border)', padding: 0 }}
+            aria-label="Start Listening"
+          >
+            <Mic size={18} />
+          </button>
+        )}
+
+        <div className="chat-input-field" style={{ flexGrow: 1 }}>
           <MessageSquare size={18} className="chat-input-field__icon" aria-hidden="true" />
           <input
             id="chat-input"
@@ -211,6 +390,7 @@ export default function AssistantPage() {
           disabled={!input.trim()}
           aria-label="Send message"
           id="chat-send"
+          style={{ minWidth: '46px', minHeight: '46px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
         >
           <Send size={18} />
         </button>
