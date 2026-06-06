@@ -1,0 +1,134 @@
+@import "tailwindcss";
+
+/* ============================================================
+   Design Tokens – "Calm Confidence" Theme
+   ============================================================ */
+@theme {
+  /* Brand colours */
+  --color-primary-50:  #EEF3FB;
+  --color-primary-100: #D5E2F5;
+  --color-primary-200: #ABC5EA;
+  --color-primary-300: #81A8E0;
+  --color-primary-400: #578BD5;
+  --color-primary-500: #1E4E8C;
+  --color-primary-600: #1A4579;
+  --color-primary-700: #163B66;
+  --color-primary-800: #123153;
+  --color-primary-900: #0E2740;
+
+  --color-secondary-50:  #EDF7F6;
+  --color-secondary-100: #D1EDEB;
+  --color-secondary-200: #A3DAD7;
+  --color-secondary-300: #75C8C3;
+  --color-secondary-400: #47B5AF;
+  --color-secondary-500: #2A8C82;
+  --color-secondary-600: #24786F;
+  --color-secondary-700: #1E645C;
+  --color-secondary-800: #185049;
+  --color-secondary-900: #123C36;
+
+  --color-accent-500: #F59E0B;
+  --color-accent-400: #FBBF24;
+  --color-accent-600: #D97706;
+
+  --color-background: #F8FAFC;
+  --color-surface:    #FFFFFF;
+  --color-border:     #E2E8F0;
+
+  --color-success-500: #22C55E;
+  --color-error-500:   #EF4444;
+  --color-warning-500: #F59E0B;
+
+  /* Typography */
+  --font-family-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+  /* Spacing */
+  --radius-sm:  0.375rem;
+  --radius-md:  0.625rem;
+  --radius-lg:  0.875rem;
+  --radius-xl:  1.25rem;
+  --radius-2xl: 1.75rem;
+}
+
+/* ============================================================
+   Base Styles
+   ============================================================ */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 18px; /* Senior-friendly base – larger than default 16px */
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-family-sans);
+  background-color: var(--color-background);
+  color: #1E293B;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ============================================================
+   Focus rings – accessibility
+   ============================================================ */
+:focus-visible {
+  outline: 3px solid #1E4E8C;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* ============================================================
+   Scrollbar styling
+   ============================================================ */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #F1F5F9;
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* ============================================================
+   Utility animations
+   ============================================================ */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes slideInLeft {
+  from { opacity: 0; transform: translateX(-24px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.6; }
+}
+
+.animate-fade-in-up  { animation: fadeInUp  0.4s ease both; }
+.animate-fade-in     { animation: fadeIn     0.3s ease both; }
+.animate-slide-left  { animation: slideInLeft 0.35s ease both; }
+.animate-pulse-soft  { animation: pulse-soft 2s ease-in-out infinite; }
+
+/* Staggered children */
+.animate-children > *:nth-child(1) { animation-delay: 0ms;   }
+.animate-children > *:nth-child(2) { animation-delay: 60ms;  }
+.animate-children > *:nth-child(3) { animation-delay: 120ms; }
+.animate-children > *:nth-child(4) { animation-delay: 180ms; }
+.animate-children > *:nth-child(5) { animation-delay: 240ms; }
+.animate-children > *:nth-child(6) { animation-delay: 300ms; }

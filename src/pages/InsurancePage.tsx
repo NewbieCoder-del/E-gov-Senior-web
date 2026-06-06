@@ -1,0 +1,367 @@
+import { useState, useMemo } from 'react'
+import {
+  ShieldCheck,
+  CheckCircle,
+  AlertCircle,
+  ChevronRight,
+  ExternalLink,
+  FileText,
+  Info,
+  MapPin,
+  Phone,
+  Star,
+  Filter,
+  Search,
+} from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { useProfile } from '../contexts/ProfileContext'
+import {
+  INSURANCE,
+  matchInsurance,
+  INSURANCE_TYPE_META,
+  type InsuranceType,
+  type MatchedInsurance,
+} from '../lib/insuranceMatcher'
+import { scoreColorClass, scoreLabel } from '../lib/schemesMatcher'
+
+/* ── Filter categories ──────────────────────────────────── */
+const INSURANCE_CATEGORIES: InsuranceType[] = [
+  'Life',
+  'Accidental',
+  'Health',
+  'Crop',
+]
+
+/* ── Score bar (reuses scheme CSS classes) ───────────────── */
+function ScoreBar({ score }: { score: number }) {
+  const cc = scoreColorClass(score)
+  return (
+    <div className="scheme-score-bar" aria-label={`Eligibility: ${score}%`}>
+      <div className="scheme-score-bar__track">
+        <div className={`scheme-score-bar__fill ${cc}`} style={{ width: `${score}%` }} />
+      </div>
+    </div>
+  )
+}
+
+/* ── Incomplete Profile Banner ───────────────────────────── */
+function IncompleteBanner({ percent, missing }: { percent: number; missing: string[] }) {
+  if (percent >= 60) return null
+  return (
+    <div className="incomplete-banner" role="alert">
+      <AlertCircle size={18} className="incomplete-banner__icon" aria-hidden="true" />
+      <div className="incomplete-banner__body">
+        <p className="incomplete-banner__title">Complete your profile for accurate insurance matching</p>
+        <p className="incomplete-banner__sub">
+          Missing: {missing.join(', ')} — these fields determine insurance eligibility.
+        </p>
+      </div>
+      <Link to="/profile" className="btn btn--outline incomplete-banner__btn" id="insurance-goto-profile">
+        Update Profile
+        <ChevronRight size={14} aria-hidden="true" />
+      </Link>
+    </div>
+  )
+}
+
+/* ── Insurance Card ──────────────────────────────────────── */
+function InsuranceCard({ matched }: { matched: MatchedInsurance }) {
+  const { insurance, score, reasons, caveats, isEligible } = matched
+  const [showDocs, setShowDocs] = useState(false)
+  const cc = scoreColorClass(score)
+  const label = scoreLabel(score)
+  const meta = INSURANCE_TYPE_META[insurance.type]
+
+  return (
+    <article
+      className={`insurance-card ${isEligible ? 'insurance-card--eligible' : ''} animate-fade-in-up`}
+      aria-label={insurance.name}
+    >
+      {/* Header */}
+      <div className="insurance-card__header">
+        <div className="insurance-card__icon-wrap">
+          <span className="insurance-card__emoji" aria-hidden="true">{meta.emoji}</span>
+        </div>
+        <div className="insurance-card__badges">
+          <span className={`insurance-type-badge ${meta.color}`}>{meta.label}</span>
+          <span className={`scheme-score-pill ${cc}`} aria-label={`Match score ${score}%`}>
+            <Star size={11} aria-hidden="true" />
+            {score}%
+          </span>
+          {isEligible && (
+            <span className="badge badge--success" role="status">
+              <CheckCircle size={12} aria-hidden="true" />
+              Eligible
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Name & authority */}
+      <h3 className="insurance-card__name">{insurance.name}</h3>
+      <p className="insurance-card__authority">
+        <MapPin size={12} aria-hidden="true" />
+        {insurance.authority}
+      </p>
+
+      {/* Description */}
+      <p className="insurance-card__desc">{insurance.description}</p>
+
+      {/* Premium & Coverage highlight */}
+      <div className="insurance-benefit-box" aria-label="Insurance benefits">
+        <ShieldCheck size={16} className="insurance-benefit-box__icon" aria-hidden="true" />
+        <div>
+          <p className="insurance-benefit-box__label">Coverage Amount</p>
+          <p className="insurance-benefit-box__amount">{insurance.coverageAmount}</p>
+          <p className="insurance-benefit-box__premium">Premium: {insurance.premium}</p>
+        </div>
+      </div>
+
+      {/* Score section */}
+      <div className="scheme-score-section">
+        <div className="scheme-score-section__label">
+          <span className={`scheme-score-label ${cc}`}>{label}</span>
+          <span className="scheme-score-section__pct">{score}% match</span>
+        </div>
+        <ScoreBar score={score} />
+      </div>
+
+      {/* Why you qualify */}
+      {reasons.length > 0 && (
+        <ul className="reason-list" aria-label="Why you qualify">
+          {reasons.slice(0, 3).map((r, i) => (
+            <li key={i} className="reason-list__item">
+              <CheckCircle size={13} className="reason-list__icon" aria-hidden="true" />
+              <span>{r}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {/* Caveats */}
+      {caveats.length > 0 && (
+        <ul className="caveat-list" aria-label="Conditions to verify">
+          {caveats.map((c, i) => (
+            <li key={i} className="caveat-list__item">
+              <Info size={12} className="caveat-list__icon" aria-hidden="true" />
+              <span>{c}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {/* Required documents (expandable) */}
+      {showDocs && (
+        <div className="insurance-docs" id={`docs-${insurance.id}`}>
+          <p className="insurance-docs__title">
+            <FileText size={13} aria-hidden="true" />
+            Required Documents
+          </p>
+          <ul className="insurance-docs__list">
+            {insurance.documents.map((doc, i) => (
+              <li key={i} className="insurance-docs__item">
+                <span className="scheme-benefits__dot" aria-hidden="true" />
+                {doc}
+              </li>
+            ))}
+          </ul>
+          {insurance.helpline && (
+            <p className="insurance-helpline">
+              <Phone size={12} aria-hidden="true" />
+              Helpline: <strong>{insurance.helpline}</strong>
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Footer actions */}
+      <div className="insurance-card__footer">
+        <button
+          type="button"
+          className="btn btn--outline insurance-docs-btn"
+          onClick={() => setShowDocs((v) => !v)}
+          aria-expanded={showDocs}
+          aria-controls={`docs-${insurance.id}`}
+          id={`docs-toggle-${insurance.id}`}
+        >
+          <FileText size={14} aria-hidden="true" />
+          {showDocs ? 'Hide Documents' : 'Required Documents'}
+        </button>
+        <a
+          href={insurance.applyLink}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn btn--primary"
+          id={`apply-insurance-${insurance.id}`}
+          aria-label={`Apply for ${insurance.name} — opens official government website`}
+        >
+          Apply Now
+          <ExternalLink size={13} aria-hidden="true" />
+        </a>
+      </div>
+    </article>
+  )
+}
+
+/* ── Main Page ───────────────────────────────────────────── */
+export default function InsurancePage() {
+  const { profile, completion } = useProfile()
+
+  const [search, setSearch] = useState('')
+  const [selectedType, setSelectedType] = useState<InsuranceType | 'All'>('All')
+
+  const allMatched = useMemo(() => matchInsurance(profile, INSURANCE), [profile])
+
+  const filtered = useMemo(() => {
+    const q = search.toLowerCase()
+    return allMatched.filter((m) => {
+      const matchSearch =
+        !q ||
+        m.insurance.name.toLowerCase().includes(q) ||
+        m.insurance.shortName.toLowerCase().includes(q) ||
+        m.insurance.authority.toLowerCase().includes(q) ||
+        m.insurance.type.toLowerCase().includes(q)
+      const matchType = selectedType === 'All' || m.insurance.type === selectedType
+      return matchSearch && matchType
+    })
+  }, [allMatched, search, selectedType])
+
+  const eligibleCount = allMatched.filter((m) => m.isEligible).length
+
+  return (
+    <div className="page insurance-page">
+      {/* Header */}
+      <div className="page-header">
+        <div>
+          <h2 className="page-header__title">Insurance Analyzer</h2>
+          <p className="page-header__sub">
+            {profile
+              ? `${allMatched.length} programs matched · ${eligibleCount} you are eligible for`
+              : 'Complete your profile to see insurance eligibility'}
+          </p>
+        </div>
+        <div className="schemes-summary-badges">
+          <span className="badge badge--blue">
+            <ShieldCheck size={12} aria-hidden="true" />
+            {allMatched.length} Matched
+          </span>
+          {eligibleCount > 0 && (
+            <span className="badge badge--success">
+              <CheckCircle size={12} aria-hidden="true" />
+              {eligibleCount} Eligible
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Incomplete profile warning */}
+      <IncompleteBanner percent={completion.percent} missing={completion.missingLabels} />
+
+      {/* Toolbar */}
+      <div className="schemes-toolbar">
+        <div className="search-field schemes-search">
+          <Search size={18} className="search-field__icon" aria-hidden="true" />
+          <input
+            id="insurance-search"
+            type="search"
+            placeholder="Search insurance by name, authority or type…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="search-field__input"
+            aria-label="Search insurance schemes"
+          />
+        </div>
+        <div className="scheme-filter-group" role="group" aria-label="Filter by insurance type">
+          <Filter size={14} className="scheme-filter-group__icon" aria-hidden="true" />
+          <button
+            type="button"
+            className={`chip ${selectedType === 'All' ? 'chip--active' : ''}`}
+            onClick={() => setSelectedType('All')}
+            aria-pressed={selectedType === 'All'}
+            id="insurance-type-all"
+          >
+            All Types
+          </button>
+          {INSURANCE_CATEGORIES.map((t) => (
+            <button
+              key={t}
+              type="button"
+              className={`chip ${selectedType === t ? 'chip--active' : ''}`}
+              onClick={() => setSelectedType(t)}
+              aria-pressed={selectedType === t}
+              id={`insurance-type-${t.toLowerCase().replace(/\s+/g, '-')}`}
+            >
+              {INSURANCE_TYPE_META[t].emoji} {INSURANCE_TYPE_META[t].label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Result count */}
+      {(search || selectedType !== 'All') && (
+        <p className="schemes-result-count" role="status" aria-live="polite">
+          Showing <strong>{filtered.length}</strong> program{filtered.length !== 1 ? 's' : ''}
+          {search && ` for "${search}"`}
+        </p>
+      )}
+
+      {/* No profile */}
+      {!profile && (
+        <div className="empty-state" role="status">
+          <ShieldCheck size={52} aria-hidden="true" className="empty-state__icon" />
+          <p className="empty-state__text" style={{ fontSize: '1.05rem', fontWeight: 700 }}>
+            No profile found
+          </p>
+          <p className="empty-state__text">
+            Set up your profile so we can analyse your insurance eligibility.
+          </p>
+          <Link to="/profile" className="btn btn--primary" id="insurance-setup-profile">
+            Set Up Profile
+            <ChevronRight size={16} aria-hidden="true" />
+          </Link>
+        </div>
+      )}
+
+      {/* No results after filter */}
+      {profile && filtered.length === 0 && (
+        <div className="empty-state" role="status">
+          <ShieldCheck size={48} aria-hidden="true" className="empty-state__icon" />
+          <p className="empty-state__text">No insurance programs match your current filters.</p>
+          <button
+            type="button"
+            className="btn btn--outline"
+            id="clear-insurance-filters"
+            onClick={() => { setSearch(''); setSelectedType('All') }}
+          >
+            Clear Filters
+          </button>
+        </div>
+      )}
+
+      {/* Insurance cards */}
+      {profile && filtered.length > 0 && (
+        <>
+          <div
+            className="insurance-grid-smart"
+            role="list"
+            aria-label="Matched insurance schemes"
+          >
+            {filtered.map((matched) => (
+              <div key={matched.insurance.id} role="listitem">
+                <InsuranceCard matched={matched} />
+              </div>
+            ))}
+          </div>
+
+          {/* Footer note */}
+          <p className="schemes-footer-note">
+            <Info size={13} aria-hidden="true" />
+            Insurance data sourced from official government portals (jansuraksha.gov.in, pmjay.gov.in, and state-level healthcare trusts).
+            Benefits shown are indicative — eligibility criteria and limits are subject to verified government updates. Click "Apply Now" to
+            visit the official portal.
+          </p>
+        </>
+      )}
+    </div>
+  )
+}

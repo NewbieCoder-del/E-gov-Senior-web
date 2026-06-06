@@ -1,0 +1,401 @@
+import { useState, useMemo } from 'react'
+import {
+  Search,
+  Landmark,
+  ExternalLink,
+  CheckCircle,
+  AlertCircle,
+  ChevronRight,
+  Filter,
+  Star,
+  Info,
+  MapPin,
+  Briefcase,
+  Users,
+} from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { useProfile } from '../contexts/ProfileContext'
+import { SCHEMES } from '../data/schemes'
+import {
+  matchSchemes,
+  scoreColorClass,
+  scoreLabel,
+  type MatchedScheme,
+} from '../lib/schemesMatcher'
+import type { SchemeCategory, SchemeLevel } from '../data/schemes'
+
+const CATEGORIES: SchemeCategory[] = [
+  'Agriculture',
+  'Healthcare',
+  'Insurance',
+  'Employment',
+  'Education',
+  'Housing',
+  'Finance',
+  'Women & Child',
+  'Disability',
+  'Senior Citizen',
+  'Startup',
+  'Skill Development',
+]
+
+const LEVELS: SchemeLevel[] = ['Central', 'State']
+
+const CATEGORY_ICONS: Record<string, string> = {
+  Agriculture: '🌾',
+  Healthcare: '🏥',
+  Insurance: '🛡️',
+  Employment: '💼',
+  Education: '📚',
+  Housing: '🏠',
+  Finance: '💰',
+  'Women & Child': '👩‍👧',
+  Disability: '♿',
+  'Senior Citizen': '👴',
+  Startup: '🚀',
+  'Skill Development': '🎓',
+}
+
+/* ── Eligibility Score Bar ───────────────────────────────── */
+function ScoreBar({ score, colorClass }: { score: number; colorClass: string }) {
+  return (
+    <div className="scheme-score-bar" aria-label={`Eligibility: ${score}%`}>
+      <div className="scheme-score-bar__track">
+        <div
+          className={`scheme-score-bar__fill ${colorClass}`}
+          style={{ width: `${score}%` }}
+        />
+      </div>
+    </div>
+  )
+}
+
+/* ── Scheme Card ─────────────────────────────────────────── */
+function SchemeCard({ matched }: { matched: MatchedScheme }) {
+  const { scheme, score, reasons, caveats } = matched
+  const [expanded, setExpanded] = useState(false)
+  const colorClass = scoreColorClass(score)
+  const label = scoreLabel(score)
+
+  return (
+    <article className="scheme-card scheme-card--smart animate-fade-in-up" aria-label={scheme.name}>
+      {/* Header row */}
+      <div className="scheme-card__header">
+        <div className="scheme-card__icon-wrap">
+          <span className="scheme-card__emoji" aria-hidden="true">
+            {CATEGORY_ICONS[scheme.category] ?? '🏛️'}
+          </span>
+        </div>
+        <div className="scheme-card__header-badges">
+          <span className={`scheme-level-badge scheme-level-badge--${scheme.level.toLowerCase()}`}>
+            {scheme.level}
+          </span>
+          <span className={`scheme-score-pill ${colorClass}`} aria-label={`Score ${score}%`}>
+            <Star size={11} aria-hidden="true" />
+            {score}%
+          </span>
+        </div>
+      </div>
+
+      {/* Name & ministry */}
+      <h3 className="scheme-card__name">{scheme.name}</h3>
+      <p className="scheme-card__ministry">
+        <Briefcase size={12} aria-hidden="true" />
+        {scheme.ministry}
+      </p>
+
+      {/* Score bar */}
+      <div className="scheme-score-section">
+        <div className="scheme-score-section__label">
+          <span className={`scheme-score-label ${colorClass}`}>{label}</span>
+          <span className="scheme-score-section__pct">{score}% match</span>
+        </div>
+        <ScoreBar score={score} colorClass={colorClass} />
+      </div>
+
+      {/* Why you qualify */}
+      {reasons.length > 0 && (
+        <ul className="reason-list" aria-label="Why you qualify">
+          {reasons.slice(0, 3).map((r, i) => (
+            <li key={i} className="reason-list__item">
+              <CheckCircle size={13} className="reason-list__icon" aria-hidden="true" />
+              <span>{r}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {/* Caveats */}
+      {caveats.length > 0 && (
+        <ul className="caveat-list" aria-label="Conditions to check">
+          {caveats.slice(0, 2).map((c, i) => (
+            <li key={i} className="caveat-list__item">
+              <Info size={12} className="caveat-list__icon" aria-hidden="true" />
+              <span>{c}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {/* Expandable benefits */}
+      {expanded && (
+        <div className="scheme-benefits">
+          <p className="scheme-benefits__title">Benefits</p>
+          <ul className="scheme-benefits__list">
+            {scheme.benefits.map((b, i) => (
+              <li key={i} className="scheme-benefits__item">
+                <span className="scheme-benefits__dot" aria-hidden="true" />
+                {b}
+              </li>
+            ))}
+          </ul>
+          {scheme.eligibility.targetStates.length > 0 &&
+            !scheme.eligibility.targetStates.includes('All') && (
+              <p className="scheme-state-note">
+                <MapPin size={12} aria-hidden="true" />
+                Available in: {scheme.eligibility.targetStates.join(', ')}
+              </p>
+            )}
+        </div>
+      )}
+
+      {/* Footer */}
+      <div className="scheme-card__footer">
+        <button
+          type="button"
+          className="btn btn--outline scheme-expand-btn"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          id={`expand-${scheme.id}`}
+          aria-controls={`benefits-${scheme.id}`}
+        >
+          {expanded ? 'Hide Details' : 'View Benefits'}
+          <ChevronRight
+            size={14}
+            aria-hidden="true"
+            style={{ transform: expanded ? 'rotate(90deg)' : 'none', transition: 'transform 0.2s' }}
+          />
+        </button>
+        <a
+          href={scheme.applyLink}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn btn--primary"
+          id={`apply-${scheme.id}`}
+          aria-label={`Apply for ${scheme.name} — opens official government website`}
+        >
+          Apply Now
+          <ExternalLink size={13} aria-hidden="true" />
+        </a>
+      </div>
+    </article>
+  )
+}
+
+/* ── Incomplete Profile Banner ───────────────────────────── */
+function IncompleteBanner({ percent, missing }: { percent: number; missing: string[] }) {
+  if (percent >= 60) return null
+  return (
+    <div className="incomplete-banner" role="alert">
+      <AlertCircle size={18} className="incomplete-banner__icon" aria-hidden="true" />
+      <div className="incomplete-banner__body">
+        <p className="incomplete-banner__title">Complete your profile for better matches</p>
+        <p className="incomplete-banner__sub">
+          Missing: {missing.join(', ')} — adding these unlocks more personalised recommendations.
+        </p>
+      </div>
+      <Link to="/profile" className="btn btn--outline incomplete-banner__btn" id="scheme-goto-profile">
+        Update Profile
+        <ChevronRight size={14} aria-hidden="true" />
+      </Link>
+    </div>
+  )
+}
+
+/* ── Main Page ───────────────────────────────────────────── */
+export default function SchemesPage() {
+  const { profile, completion } = useProfile()
+
+  const [search, setSearch] = useState('')
+  const [selectedCategory, setSelectedCategory] = useState<SchemeCategory | 'All'>('All')
+  const [selectedLevel, setSelectedLevel] = useState<SchemeLevel | 'All'>('All')
+
+  /* Run matching engine — memoised on profile changes */
+  const allMatched = useMemo(() => matchSchemes(profile, SCHEMES), [profile])
+
+  /* Apply search + category + level filters */
+  const filtered = useMemo(() => {
+    const q = search.toLowerCase()
+    return allMatched.filter((m) => {
+      const matchSearch =
+        !q ||
+        m.scheme.name.toLowerCase().includes(q) ||
+        m.scheme.shortName.toLowerCase().includes(q) ||
+        m.scheme.ministry.toLowerCase().includes(q) ||
+        m.scheme.category.toLowerCase().includes(q)
+      const matchCat = selectedCategory === 'All' || m.scheme.category === selectedCategory
+      const matchLevel = selectedLevel === 'All' || m.scheme.level === selectedLevel
+      return matchSearch && matchCat && matchLevel
+    })
+  }, [allMatched, search, selectedCategory, selectedLevel])
+
+  const schemeCount = allMatched.length
+  const highMatchCount = allMatched.filter((m) => m.score >= 75).length
+
+  return (
+    <div className="page schemes-page">
+      {/* Page header */}
+      <div className="page-header">
+        <div>
+          <h2 className="page-header__title">Smart Scheme Finder</h2>
+          <p className="page-header__sub">
+            {profile
+              ? `${schemeCount} schemes match your profile · ${highMatchCount} strong matches`
+              : 'Complete your profile to see personalised matches'}
+          </p>
+        </div>
+        <div className="schemes-summary-badges">
+          <span className="badge badge--blue">
+            <Landmark size={12} aria-hidden="true" />
+            {schemeCount} Matched
+          </span>
+          {highMatchCount > 0 && (
+            <span className="badge badge--success">
+              <Star size={12} aria-hidden="true" />
+              {highMatchCount} Strong
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Profile completion warning */}
+      <IncompleteBanner percent={completion.percent} missing={completion.missingLabels} />
+
+      {/* Search toolbar */}
+      <div className="schemes-toolbar">
+        <div className="search-field schemes-search">
+          <Search size={18} className="search-field__icon" aria-hidden="true" />
+          <input
+            id="scheme-search"
+            type="search"
+            placeholder="Search schemes by name, ministry or category…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="search-field__input"
+            aria-label="Search government schemes"
+          />
+        </div>
+
+        {/* Level filter */}
+        <div className="scheme-filter-group" role="group" aria-label="Filter by level">
+          <Filter size={14} className="scheme-filter-group__icon" aria-hidden="true" />
+          {(['All', ...LEVELS] as const).map((lvl) => (
+            <button
+              key={lvl}
+              type="button"
+              className={`chip ${selectedLevel === lvl ? 'chip--active' : ''}`}
+              onClick={() => setSelectedLevel(lvl as SchemeLevel | 'All')}
+              aria-pressed={selectedLevel === lvl}
+              id={`level-${lvl.toLowerCase()}`}
+            >
+              {lvl}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Category chips */}
+      <div className="chip-group" role="group" aria-label="Filter by category">
+        <button
+          type="button"
+          className={`chip ${selectedCategory === 'All' ? 'chip--active' : ''}`}
+          onClick={() => setSelectedCategory('All')}
+          aria-pressed={selectedCategory === 'All'}
+          id="cat-all"
+        >
+          All Categories
+        </button>
+        {CATEGORIES.map((cat) => (
+          <button
+            key={cat}
+            type="button"
+            className={`chip ${selectedCategory === cat ? 'chip--active' : ''}`}
+            onClick={() => setSelectedCategory(cat)}
+            aria-pressed={selectedCategory === cat}
+            id={`cat-${cat.toLowerCase().replace(/[\s&]+/g, '-')}`}
+          >
+            {CATEGORY_ICONS[cat]} {cat}
+          </button>
+        ))}
+      </div>
+
+      {/* Results count */}
+      {(search || selectedCategory !== 'All' || selectedLevel !== 'All') && (
+        <p className="schemes-result-count" role="status" aria-live="polite">
+          Showing <strong>{filtered.length}</strong> scheme{filtered.length !== 1 ? 's' : ''}
+          {search && ` for "${search}"`}
+        </p>
+      )}
+
+      {/* No profile state */}
+      {!profile && (
+        <div className="empty-state schemes-empty" role="status">
+          <Landmark size={52} aria-hidden="true" className="empty-state__icon" />
+          <p className="empty-state__text" style={{ fontSize: '1.05rem', fontWeight: 700 }}>
+            No profile found
+          </p>
+          <p className="empty-state__text">
+            Set up your profile so we can match you to the right government schemes.
+          </p>
+          <Link to="/profile" className="btn btn--primary" id="scheme-setup-profile">
+            Set Up Profile
+            <ChevronRight size={16} aria-hidden="true" />
+          </Link>
+        </div>
+      )}
+
+      {/* No results after filtering */}
+      {profile && filtered.length === 0 && (
+        <div className="empty-state" role="status">
+          <Landmark size={48} aria-hidden="true" className="empty-state__icon" />
+          <p className="empty-state__text">No schemes match your current filters.</p>
+          <button
+            type="button"
+            className="btn btn--outline"
+            id="clear-scheme-filters"
+            onClick={() => {
+              setSearch('')
+              setSelectedCategory('All')
+              setSelectedLevel('All')
+            }}
+          >
+            Clear Filters
+          </button>
+        </div>
+      )}
+
+      {/* Scheme cards grid */}
+      {profile && filtered.length > 0 && (
+        <>
+          <div className="scheme-grid scheme-grid--smart" role="list" aria-label="Matched government schemes">
+            {filtered.map((matched) => (
+              <div key={matched.scheme.id} role="listitem">
+                <SchemeCard matched={matched} />
+              </div>
+            ))}
+          </div>
+
+          {/* Footer note */}
+          <p className="schemes-footer-note">
+            <Info size={13} aria-hidden="true" />
+            All schemes sourced from official Government of India portals. Click "Apply Now" to
+            visit the official website.
+            {' '}
+            <Users size={13} aria-hidden="true" style={{ marginLeft: 4 }} />
+            Eligibility matching is based on your profile — keep it updated for accurate results.
+          </p>
+        </>
+      )}
+    </div>
+  )
+}
