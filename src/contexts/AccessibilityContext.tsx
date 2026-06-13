@@ -13,7 +13,7 @@ interface AccessibilityContextType {
   toggleHighContrast: () => void
   setLanguage: (lang: string) => void
   setVoice: (voiceName: string) => void
-  
+
   // Global Speech Controller
   speechText: string | null
   speechTitle: string | null
@@ -58,6 +58,27 @@ export function AccessibilityProvider({ children }: { children: React.ReactNode 
       window.speechSynthesis.onvoiceschanged = null
     }
   }, [])
+
+  // Sync seniorMode and highContrast classes to documentElement
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    const root = document.documentElement
+    if (seniorMode) {
+      root.classList.add('senior-mode')
+    } else {
+      root.classList.remove('senior-mode')
+    }
+  }, [seniorMode])
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    const root = document.documentElement
+    if (highContrast) {
+      root.classList.add('high-contrast')
+    } else {
+      root.classList.remove('high-contrast')
+    }
+  }, [highContrast])
 
   const toggleSeniorMode = useCallback(() => {
     setSeniorModeState((prev) => {

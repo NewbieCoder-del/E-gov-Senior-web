@@ -1466,6 +1466,18 @@
 @keyframes spin { to { transform: rotate(360deg); } }
 .spin { animation: spin 0.7s linear infinite; }
 
+/* Bounce animation for AI loading dots */
+@keyframes bounce {
+  0%, 80%, 100% { transform: translateY(0); opacity: 0.6; }
+  40% { transform: translateY(-10px); opacity: 1; }
+}
+
+/* Pulse animation for AI glow ring */
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.85; transform: scale(1.05); }
+}
+
 /* ── Responsive auth ────────────────────────────────────── */
 @media (max-width: 768px) {
   .auth-panel--brand { display: none; }
@@ -2171,7 +2183,15 @@
 }
 
 /* ── High Contrast Mode (Pure dark on pure light text ratios) ── */
-.high-contrast {
+/* ── High Contrast Mode (Pure black & white contrast system) ── */
+.high-contrast,
+.high-contrast body,
+.high-contrast .app-layout,
+.high-contrast .app-layout__body,
+.high-contrast .app-layout__main {
+  background-color: #FFFFFF !important;
+  background: #FFFFFF !important;
+  color: #000000 !important;
   --color-primary: #000000 !important;
   --color-primary-50: #FFFFFF !important;
   --color-primary-100: #000000 !important;
@@ -2181,50 +2201,67 @@
   --color-secondary-50: #FFFFFF !important;
   --color-secondary-700: #000000 !important;
   --color-border: #000000 !important;
-  background-color: #FFFFFF !important;
-  color: #000000 !important;
 }
 
-.high-contrast .app-layout {
-  background-color: #FFFFFF !important;
-}
-
+/* Sidebar must be solid black background with solid white text/icons */
 .high-contrast .sidebar {
   background-color: #000000 !important;
+  background: #000000 !important;
   border-right: 4px solid #000000 !important;
 }
 
-.high-contrast .sidebar__nav-link {
+.high-contrast .sidebar * {
   color: #FFFFFF !important;
-  font-weight: 800 !important;
+}
+
+.high-contrast .sidebar__brand-name,
+.high-contrast .sidebar__brand-tagline,
+.high-contrast .sidebar__nav-label,
+.high-contrast .sidebar__nav-link,
+.high-contrast .sidebar__footer-text {
+  color: #FFFFFF !important;
 }
 
 .high-contrast .sidebar__nav-link--active {
   background-color: #FFFFFF !important;
-  color: #000000 !important;
-  border-left: 6px solid #000000 !important;
-  border-top: 1px solid #000000 !important;
-  border-bottom: 1px solid #000000 !important;
-  border-right: 1px solid #000000 !important;
+  background: #FFFFFF !important;
 }
 
+.high-contrast .sidebar__nav-link--active * {
+  color: #000000 !important;
+}
+
+/* Primary buttons are black background with white text */
 .high-contrast .btn--primary {
   background-color: #000000 !important;
+  background: #000000 !important;
   color: #FFFFFF !important;
   border: 3px solid #000000 !important;
 }
 
+.high-contrast .btn--primary * {
+  color: #FFFFFF !important;
+}
+
+/* Outline buttons are white background with black text/border */
 .high-contrast .btn--outline {
   border: 3px solid #000000 !important;
   color: #000000 !important;
   background-color: #FFFFFF !important;
+  background: #FFFFFF !important;
 }
 
 .high-contrast .btn--outline:hover {
   background-color: #000000 !important;
+  background: #000000 !important;
   color: #FFFFFF !important;
 }
 
+.high-contrast .btn--outline:hover * {
+  color: #FFFFFF !important;
+}
+
+/* Cards and Panels have white background with black text and borders */
 .high-contrast .card,
 .high-contrast .scheme-card,
 .high-contrast .pension-card,
@@ -2232,21 +2269,24 @@
 .high-contrast .info-panel,
 .high-contrast .ocr-paste-panel,
 .high-contrast .assistant-banner,
-.high-contrast .chat-message__bubble {
+.high-contrast .chat-message__bubble,
+.high-contrast .welcome-banner {
   border: 3px solid #000000 !important;
   background-color: #FFFFFF !important;
+  background: #FFFFFF !important;
   color: #000000 !important;
 }
 
 .high-contrast .chat-message__bubble {
-  background-color: #F8FAFC !important;
+  background-color: #FFFFFF !important;
 }
 
 .high-contrast .chat-message--user .chat-message__bubble {
-  background-color: #EFF6FF !important;
-  border-color: #1E3A8A !important;
+  background-color: #FFFFFF !important;
+  border: 3px solid #000000 !important;
 }
 
+/* Badges and tags are solid black background with white text */
 .high-contrast .badge,
 .high-contrast .tag,
 .high-contrast .scheme-level-badge,
@@ -2254,10 +2294,47 @@
 .high-contrast .pension-type-badge,
 .high-contrast .insurance-type-badge {
   background-color: #000000 !important;
+  background: #000000 !important;
   color: #FFFFFF !important;
   border: 2px solid #000000 !important;
 }
 
+.high-contrast .badge *,
+.high-contrast .tag *,
+.high-contrast .scheme-level-badge *,
+.high-contrast .scheme-score-pill *,
+.high-contrast .pension-type-badge *,
+.high-contrast .insurance-type-badge * {
+  color: #FFFFFF !important;
+}
+
+/* Speech controller widget */
+.high-contrast .global-speech-controller {
+  background-color: #000000 !important;
+  background: #000000 !important;
+  border: 3px solid #FFFFFF !important;
+  color: #FFFFFF !important;
+}
+
+.high-contrast .global-speech-controller * {
+  color: #FFFFFF !important;
+}
+
+/* Form controls must have high contrast */
+.high-contrast input,
+.high-contrast select,
+.high-contrast textarea {
+  border: 2px solid #000000 !important;
+  background-color: #FFFFFF !important;
+  color: #000000 !important;
+}
+
+/* SVGs should inherit color properly */
+.high-contrast svg {
+  stroke: currentColor !important;
+}
+
+/* Global text overrides for high contrast scope */
 .high-contrast p,
 .high-contrast span,
 .high-contrast li,
@@ -2265,13 +2342,31 @@
 .high-contrast h2,
 .high-contrast h3,
 .high-contrast label,
-.high-contrast input,
-.high-contrast select,
 .high-contrast td,
 .high-contrast th,
 .high-contrast dt,
 .high-contrast dd {
-  color: #000000 !important;
+  color: #000000;
+}
+
+/* Ensure we don't accidentally override white text in dark elements */
+.high-contrast .sidebar p,
+.high-contrast .sidebar span,
+.high-contrast .sidebar li,
+.high-contrast .sidebar h1,
+.high-contrast .sidebar h2,
+.high-contrast .sidebar h3,
+.high-contrast .btn--primary p,
+.high-contrast .btn--primary span,
+.high-contrast .badge p,
+.high-contrast .badge span,
+.high-contrast .tag p,
+.high-contrast .tag span,
+.high-contrast .scheme-level-badge span,
+.high-contrast .scheme-score-pill span,
+.high-contrast .pension-type-badge span,
+.high-contrast .insurance-type-badge span {
+  color: #FFFFFF !important;
 }
 
 .high-contrast .skip-link:focus {
@@ -2279,3 +2374,103 @@
   color: #FFFFFF !important;
   outline: 3px solid #FFFFFF !important;
 }
+
+/* ============================================================
+   AI Modal Styles — Gemini Vision OCR & Upload
+   ============================================================ */
+
+/* Modal subtitle */
+.modal__subtitle {
+  font-size: 0.78rem;
+  color: #64748B;
+  margin: 0.1rem 0 0;
+  max-width: 280px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* OCR / AI modal body */
+.ocr-modal__body { padding: 1.5rem; }
+
+/* Running / analyzing state */
+.ocr-running {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+.ocr-running__step {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #1E293B;
+  margin: 0;
+}
+.ocr-running__hint {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  color: #94A3B8;
+  margin: 0;
+}
+
+/* Error state */
+.ocr-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+.ocr-error__icon { color: #EF4444; }
+.ocr-error__title { font-size: 1rem; font-weight: 700; color: #1E293B; margin: 0; }
+.ocr-error__msg { font-size: 0.85rem; color: #64748B; margin: 0; max-width: 300px; }
+
+/* Extracted text display */
+.ocr-text-section { border: 1px solid #E2E8F0; border-radius: 0.625rem; overflow: hidden; }
+.ocr-text-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.65rem 0.875rem;
+  background: #F8FAFC;
+  border-bottom: 1px solid #E2E8F0;
+}
+.ocr-text-label { font-size: 0.82rem; font-weight: 700; color: #374151; margin: 0; }
+.ocr-text-actions { display: flex; gap: 0.3rem; }
+.ocr-text-output {
+  margin: 0;
+  padding: 1rem;
+  font-size: 0.8rem;
+  line-height: 1.65;
+  color: #1E293B;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 200px;
+  overflow-y: auto;
+  font-family: 'Courier New', monospace;
+  background: #fff;
+}
+
+/* Extraction result card */
+.extraction-result { display: flex; flex-direction: column; gap: 0.75rem; }
+.extraction-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.4rem; }
+.extraction-title { display: flex; align-items: center; gap: 0.4rem; font-size: 0.95rem; font-weight: 700; color: #1E293B; margin: 0; }
+.extraction-title__icon { color: #7C3AED; }
+.extraction-confidence { font-size: 0.8rem; color: #64748B; margin: 0; }
+.extraction-fields { display: flex; flex-direction: column; gap: 0.5rem; }
+.extraction-field { padding: 0.6rem 0.75rem; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 0.5rem; }
+.extraction-field__label { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #94A3B8; margin: 0 0 0.2rem; }
+.extraction-field__value { font-size: 0.88rem; font-weight: 600; color: #1E293B; margin: 0; }
+.extraction-notice { display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 0.75rem; background: #FEF9C3; border: 1px solid #FDE68A; border-radius: 0.5rem; color: #92400E; font-size: 0.8rem; }
+.extraction-time { display: flex; align-items: center; gap: 0.3rem; font-size: 0.75rem; color: #94A3B8; margin: 0; }
+.extraction-error { display: flex; flex-direction: column; gap: 0.3rem; padding: 0.75rem 1rem; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 0.5rem; color: #B91C1C; font-size: 0.85rem; }
+.extraction-error__title { font-weight: 700; margin: 0; }
+.extraction-error__msg { margin: 0; }
+
+/* OCR icon variants */
+.modal__icon--ocr { background: linear-gradient(135deg, #7C3AED, #4F46E5); color: #fff; }

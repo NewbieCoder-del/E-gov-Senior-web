@@ -83,6 +83,32 @@ export default function AssistantPage() {
   const [input, setInput] = useState('')
   const [isTyping, setIsTyping] = useState(false)
 
+  // Proactive: watch for new AI document analysis from sessionStorage
+  useEffect(() => {
+    const raw = sessionStorage.getItem('egov_last_ai_analysis')
+    if (!raw) return
+    try {
+      const info = JSON.parse(raw) as { docType: string; name: string | null; category: string; timestamp: number }
+      // Only show if analysis was within the last 60 seconds
+      if (Date.now() - info.timestamp < 60_000) {
+        sessionStorage.removeItem('egov_last_ai_analysis')
+        // Delay slightly so the greeting loads first
+        setTimeout(() => {
+          const docTypeLabel = info.docType ?? 'document'
+          const nameSnippet = info.name ? ` for **${info.name}**` : ''
+          const proactiveMsg: Message = {
+            id: `m-proactive-${Date.now()}`,
+            role: 'assistant',
+            content: `🎉 I just analyzed your **${docTypeLabel}**${nameSnippet}! I've extracted your details and updated your profile suggestions. Based on this, your benefit match score may have improved — check the Dashboard for updated scheme and pension recommendations. Would you like to know which schemes you now qualify for?`,
+            time: formatTime(),
+          }
+          setMessages(prev => [...prev, proactiveMsg])
+        }, 800)
+      }
+    } catch { /* ignore */ }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // Speech to Text State
   const [isListening, setIsListening] = useState(false)
   const [listeningError, setListeningError] = useState<string | null>(null)
@@ -121,13 +147,13 @@ export default function AssistantPage() {
     setTranscriptPreview('')
 
     if (!isSpeechRecognitionSupported()) {
-      setListeningError('Speech recognition is not supported in this browser.')
+      setListeningError(t('assistant.micNotSupported'))
       return
     }
 
     const SpeechRec = getSpeechRecognition()
     if (!SpeechRec) {
-      setListeningError('Could not initialize Speech Recognition.')
+      setListeningError(t('assistant.micInitError'))
       return
     }
 
@@ -149,9 +175,9 @@ export default function AssistantPage() {
       console.error('Speech recognition error', event)
       setIsListening(false)
       if (event.error === 'not-allowed') {
-        setListeningError('Microphone permission was denied.')
+        setListeningError(t('assistant.micDenied'))
       } else {
-        setListeningError(`Speech recognition failed: ${event.error}`)
+        setListeningError(t('assistant.micFailed', { error: event.error }))
       }
     }
 
@@ -260,7 +286,7 @@ export default function AssistantPage() {
 
       const replyText = await askCopilot(trimmed, history, context)
       const isOfflineMessage = replyText.includes('offline') || replyText.includes('error occurred')
-      const finalReply = isOfflineMessage ? getPlaceholderReply(trimmed, language) : replyText
+      const finalReply = isOfflineMessage ? getPlaceholderReply(trimmed, language, context) : replyText
 
       const reply: Message = {
         id: `m${Date.now() + 1}`,
@@ -276,7 +302,7 @@ export default function AssistantPage() {
       const reply: Message = {
         id: `m${Date.now() + 1}`,
         role: 'assistant',
-        content: getPlaceholderReply(trimmed, language),
+        content: getPlaceholderReply(trimmed, language, context),
         time: formatTime(),
       }
       setMessages((prev) => [...prev, reply])
@@ -444,39 +470,133 @@ export default function AssistantPage() {
 
 /**
  * Language-aware deterministic fallback reply when Gemini is offline.
- * NO Gemini call — pure deterministic logic.
+ * NO Gemini call — pure deterministic logic using pre-computed context.
  */
-function getPlaceholderReply(question: string, language: 'en' | 'hi' | 'kn' = 'en'): string {
+function getPlaceholderReply(
+  question: string,
+  language: 'en' | 'hi' | 'kn' = 'en',
+  context?: any
+): string {
   const q = question.toLowerCase()
+  const profile = context?.profile
+
+  // Extract matched schemes lists if available
+  const hasSchemes = context?.matchedSchemes && context.matchedSchemes.length > 0
+  const topSchemes = hasSchemes
+    ? context.matchedSchemes.slice(0, 3).map((m: any) => `${m.scheme.name} (${m.score}% match)`)
+    : []
+  const schemesList = topSchemes.join(', ')
+
+  // Extract matched pensions lists
+  const eligiblePensions = context?.matchedPensions
+    ? context.matchedPensions.filter((m: any) => m.isEligible).map((m: any) => m.pension.name)
+    : []
+  const pensionsList = eligiblePensions.join(', ')
+
+  // Extract matched insurances lists
+  const eligibleInsurances = context?.matchedInsurances
+    ? context.matchedInsurances.filter((m: any) => m.isEligible).map((m: any) => m.insurance.name)
+    : []
+  const insurancesList = eligibleInsurances.join(', ')
+
+  // Missing documents and next actions
+  const missingActions = context?.nextActions && context.nextActions.length > 0
+    ? context.nextActions
+    : []
+  const nextActionText = missingActions.join('; ')
 
   if (language === 'hi') {
-    if (q.includes('scheme') || q.includes('योजना') || q.includes('eligible') || q.includes('पात्र'))
-      return 'आपकी प्रोफ़ाइल के आधार पर, आप PM-KISAN, Ayushman Bharat और MGNREGA के लिए पात्र हो सकते हैं। क्या आप इनमें से किसी के बारे में विस्तार जानना चाहते हैं?'
-    if (q.includes('pension') || q.includes('पेंशन'))
-      return 'NSAP वृद्धावस्था पेंशन योजना के तहत आपकी पेंशन सक्रिय है। मासिक ₹1,000 आपके पंजीकृत बैंक खाते में जमा होती है।'
-    if (q.includes('document') || q.includes('दस्तावेज़'))
-      return 'दस्तावेज़ अपलोड करने के लिए, दस्तावेज़ अनुभाग में जाएं और "दस्तावेज़ अपलोड करें" पर क्लिक करें।'
-    return 'धन्यवाद! कृपया थोड़ी देर बाद पुनः प्रयास करें। आपकी प्रोफ़ाइल के आधार पर डैशबोर्ड पर अनुशंसाएं उपलब्ध हैं।'
+    if (q.includes('scheme') || q.includes('योजना') || q.includes('eligible') || q.includes('पात्र')) {
+      if (!profile) return 'आपकी प्रोफ़ाइल अभी सेट नहीं है। कृपया पहले अपनी प्रोफ़ाइल सहेजें ताकि हम आपके लिए योजनाओं का मिलान कर सकें।'
+      return hasSchemes
+        ? `आपकी प्रोफ़ाइल के आधार पर, आप इन योजनाओं के लिए पात्र हैं: ${schemesList}। क्या आप इनमें से किसी के बारे में अधिक विवरण चाहते हैं?`
+        : 'आपकी प्रोफ़ाइल के आधार पर हमें कोई मेल खाती योजना नहीं मिली। कृपया अधिक मिलान अनलॉक करने के लिए अपनी प्रोफ़ाइल में अधिक विवरण जोड़ें।'
+    }
+    if (q.includes('pension') || q.includes('पेंशन')) {
+      if (!profile) return 'कृपया अपनी पेंशन पात्रता जांचने के लिए पहले प्रोफ़ाइल सेट करें।'
+      return eligiblePensions.length > 0
+        ? `आप इन पेंशन कार्यक्रमों के लिए पात्र हैं: ${pensionsList}। अधिक विवरण के लिए पेंशन विश्लेषक देखें।`
+        : 'आप वर्तमान में किसी पेंशन कार्यक्रम के लिए पात्र नहीं हैं। पात्रता के लिए आयु 60+ या विकलांगता प्रमाण पत्र आवश्यक हो सकता है।'
+    }
+    if (q.includes('insurance') || q.includes('बीमा')) {
+      if (!profile) return 'कृपया अपनी बीमा पात्रता जांचने के लिए पहले प्रोफ़ाइल सेट करें।'
+      return eligibleInsurances.length > 0
+        ? `आप इन बीमा योजनाओं के लिए पात्र हैं: ${insurancesList}।`
+        : 'आप वर्तमान में किसी बीमा कार्यक्रम के लिए पात्र नहीं हैं।'
+    }
+    if (q.includes('document') || q.includes('दस्तावेज़') || q.includes('upload') || q.includes('अपलोड')) {
+      const docsCount = context?.documents?.length || 0
+      const actMsg = nextActionText ? `। अगला अनुशंसित कदम: ${nextActionText}` : '। आपके सभी महत्वपूर्ण दस्तावेज़ सत्यापित हैं।'
+      return `आपने अपने नागरिक वॉल्ट में ${docsCount} दस्तावेज़ अपलोड किए हैं${actMsg}। दस्तावेज़ अनुभाग पर जाकर आप नए दस्तावेज़ अपलोड कर सकते हैं।`
+    }
+    if (q.includes('health') || q.includes('स्वास्थ्य') || q.includes('स्कोर')) {
+      const scoreVal = context?.healthScore ?? 50
+      return `आपकी प्रोफ़ाइल स्वास्थ्य स्कोर ${scoreVal}/100 है। ${context?.proactiveSummary || 'अपनी ताकत बढ़ाने के लिए लापता दस्तावेज़ों को अपलोड करें।'}`
+    }
+    return 'नमस्ते! कोपायलट सहायक वर्तमान में ऑफ़लाइन मोड में काम कर रहा है। आपकी प्रोफ़ाइल स्वास्थ्य और लाभ मिलान डैशबोर्ड पर पूरी तरह से काम कर रहे हैं। आप योजनाओं, पेंशन या दस्तावेज़ों के बारे में पूछ सकते हैं।'
   }
 
   if (language === 'kn') {
-    if (q.includes('scheme') || q.includes('ಯೋಜನೆ') || q.includes('eligible') || q.includes('ಅರ್ಹ'))
-      return 'ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಆಧಾರದ ಮೇಲೆ, ನೀವು PM-KISAN, Ayushman Bharat ಮತ್ತು MGNREGA ಗೆ ಅರ್ಹರಾಗಿರಬಹುದು. ಇವುಗಳಲ್ಲಿ ಯಾವುದಾದರೂ ವಿವರ ಬೇಕೇ?'
-    if (q.includes('pension') || q.includes('ಪಿಂಚಣಿ'))
-      return 'NSAP ವೃದ್ಧಾಪ್ಯ ಪಿಂಚಣಿ ಯೋಜನೆಯಡಿ ನಿಮ್ಮ ಪಿಂಚಣಿ ಸಕ್ರಿಯವಾಗಿದೆ. ಮಾಸಿಕ ₹1,000 ನಿಮ್ಮ ನೋಂದಾಯಿತ ಬ್ಯಾಂಕ್ ಖಾತೆಗೆ ಜಮೆಯಾಗುತ್ತದೆ.'
-    if (q.includes('document') || q.includes('ದಾಖಲೆ'))
-      return 'ದಾಖಲೆ ಅಪ್‌ಲೋಡ್ ಮಾಡಲು, ದಾಖಲೆಗಳ ವಿಭಾಗಕ್ಕೆ ಹೋಗಿ ಮತ್ತು "ದಾಖಲೆ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ" ಕ್ಲಿಕ್ ಮಾಡಿ.'
-    return 'ಧನ್ಯವಾದ! ದಯವಿಟ್ಟು ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ. ನಿಮ್ಮ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ಶಿಫಾರಸುಗಳು ಲಭ್ಯವಿವೆ.'
+    if (q.includes('scheme') || q.includes('ಯೋಜನೆ') || q.includes('eligible') || q.includes('ಅರ್ಹ')) {
+      if (!profile) return 'ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಇನ್ನೂ ಹೊಂದಿಸಲಾಗಿಲ್ಲ. ಯೋಜನೆಗಳನ್ನು ಹೊಂದಿಸಲು ದಯವಿಟ್ಟು ಮೊದಲು ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಅನ್ನು ಉಳಿಸಿ.'
+      return hasSchemes
+        ? `ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಆಧರಿಸಿ, ನೀವು ಈ ಯೋಜನೆಗಳಿಗೆ ಅರ್ಹರಾಗಿದ್ದೀರಿ: ${schemesList}। ಇವುಗಳಲ್ಲಿ ಯಾವುದರ ಬಗ್ಗೆಯಾದರೂ ಹೆಚ್ಚಿನ ವಿವರಗಳು ಬೇಕೇ?`
+        : 'ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಆಧಾರದ ಮೇಲೆ ಯಾವುದೇ ಹೊಂದಾಣಿಕೆಯ ಯೋಜನೆ ಕಂಡುಬಂದಿಲ್ಲ. ಹೆಚ್ಚಿನ ಹೊಂದಾಣಿಕೆಗಳನ್ನು ಅನ್‌ಲಾಕ್ ಮಾಡಲು ಪ್ರೊಫೈಲ್‌ನಲ್ಲಿ ಹೆಚ್ಚಿನ ವಿವರ ಸೇರಿಸಿ.'
+    }
+    if (q.includes('pension') || q.includes('ಪಿಂಚಣಿ')) {
+      if (!profile) return 'ನಿಮ್ಮ ಪಿಂಚಣಿ ಅರ್ಹತೆಯನ್ನು ಪರಿಶೀಲಿಸಲು ದಯವಿಟ್ಟು ಮೊದಲು ಪ್ರೊಫೈಲ್ ಅನ್ನು ಹೊಂದಿಸಿ.'
+      return eligiblePensions.length > 0
+        ? `ನೀವು ಈ ಪಿಂಚಣಿ ಯೋಜನೆಗಳಿಗೆ ಅರ್ಹರಾಗಿದ್ದೀರಿ: ${pensionsList}। ಹೆಚ್ಚಿನ ವಿವರಗಳಿಗಾಗಿ ಪಿಂಚಣಿ ವಿಶ್ಲೇಷಕ ಪುಟಕ್ಕೆ ಭೇಟಿ ನೀಡಿ.`
+        : 'ನೀವು ಪ್ರಸ್ತುತ ಯಾವುದೇ ಪಿಂಚಣಿ ಯೋಜನೆಗೆ ಅರ್ಹರಾಗಿಲ್ಲ. ಅರ್ಹತೆಗಾಗಿ ವಯಸ್ಸು 60+ ಅಥವಾ ವಿಕಲಾಂಗ ಪ್ರಮಾಣಪತ್ರ ಬೇಕಾಗಬಹುದು.'
+    }
+    if (q.includes('insurance') || q.includes('ವಿಮೆ')) {
+      if (!profile) return 'ನಿಮ್ಮ ವಿಮೆ ಅರ್ಹತೆಯನ್ನು ಪರಿಶೀಲಿಸಲು ದಯವಿಟ್ಟು ಮೊದಲು ಪ್ರೊಫೈಲ್ ಅನ್ನು ಹೊಂದಿಸಿ.'
+      return eligibleInsurances.length > 0
+        ? `ನೀವು ಈ ವಿಮಾ ಯೋಜನೆಗಳಿಗೆ ಅರ್ಹರಾಗಿದ್ದೀರಿ: ${insurancesList}।`
+        : 'ನೀವು ಪ್ರಸ್ತುತ ಯಾವುದೇ ವಿಮಾ ಯೋಜನೆಗೆ ಅರ್ಹರಾಗಿಲ್ಲ.'
+    }
+    if (q.includes('document') || q.includes('ದಾಖಲೆ') || q.includes('upload') || q.includes('ಅಪ್ಲೋಡ್')) {
+      const docsCount = context?.documents?.length || 0
+      const actMsg = nextActionText ? `। ಮುಂದಿನ ಶಿಫಾರಸು ಕ್ರಮ: ${nextActionText}` : '। ನಿಮ್ಮ ಎಲ್ಲಾ ಪ್ರಮುಖ ದಾಖಲೆಗಳು ಪರಿಶೀಲಿಸಲ್ಪಟ್ಟಿವೆ.'
+      return `ನಿಮ್ಮ ನಾಗರಿಕ ಖಜಾನೆಯಲ್ಲಿ ನೀವು ${docsCount} ದಾಖಲೆಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿದ್ದೀರಿ${actMsg}। ಹೊಸ ದಾಖಲೆಯನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಲು ದಾಖಲೆಗಳ ವಿಭಾಗಕ್ಕೆ ಭೇಟಿ ನೀಡಿ.`
+    }
+    if (q.includes('health') || q.includes('ಆರೋಗ್ಯ') || q.includes('ಸ್ಕೋರ್')) {
+      const scoreVal = context?.healthScore ?? 50
+      return `ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಆರೋಗ್ಯ ಸ್ಕೋರ್ ${scoreVal}/100 ಆಗಿದೆ. ${context?.proactiveSummary || 'ಆರೋಗ್ಯ ಸುಧಾರಿಸಲು ಕಾಣೆಯಾದ ದಾಖಲೆಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.'}`
+    }
+    return 'ನಮಸ್ಕಾರ! ಸಹ-ಪೈಲಟ್ ಸಹಾಯಕವು ಪ್ರಸ್ತುತ ಆಫ್‌ಲೈನ್ ಮೋಡ್‌ನಲ್ಲಿದೆ. ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಆರೋಗ್ಯ ಮತ್ತು ಅರ್ಹತಾ ಹೊಂದಾಣಿಕೆಗಳು ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ಲಭ್ಯವಿವೆ. ನೀವು ಯೋಜನೆಗಳು, ಪಿಂಚಣಿ ಅಥವಾ ದಾಖಲೆಗಳ ಬಗ್ಗೆ ಕೇಳಬಹುದು.'
   }
 
   // English fallback (default)
-  if (q.includes('scheme') || q.includes('eligible'))
-    return 'Based on your profile, you may be eligible for PM-KISAN, Ayushman Bharat, and MGNREGA. Would you like details on any of these schemes?'
-  if (q.includes('pension'))
-    return 'Your pension under the NSAP Old Age Pension scheme is active. The monthly amount of ₹1,000 is credited on the 1st of each month to your registered bank account.'
-  if (q.includes('document'))
-    return 'To upload a document, go to the Documents section and click "Upload Document". Accepted formats are PDF, JPG, and PNG (max 5 MB each).'
-  if (q.includes('ayushman'))
-    return 'To apply for Ayushman Bharat PM-JAY, visit the Schemes page and click "Apply Now" next to Ayushman Bharat. You\'ll need your Aadhaar and ration card.'
-  return 'Thank you for your question. I\'m currently offline. Please check your dashboard for personalized recommendations, or try again shortly.'
+  if (q.includes('scheme') || q.includes('eligible')) {
+    if (!profile) return 'Your profile is not set up yet. Please set up your profile first so we can match you to government schemes.'
+    return hasSchemes
+      ? `Based on your profile, you match: ${schemesList}. Would you like details on any of these?`
+      : 'We could not find any matching schemes for your profile. Try completing more fields in the Profile page to unlock recommendations.'
+  }
+  if (q.includes('pension')) {
+    if (!profile) return 'Please set up your profile to analyze pension eligibility.'
+    return eligiblePensions.length > 0
+      ? `You qualify for the following pension programs: ${pensionsList}. See the Pension Analyzer page for details.`
+      : 'You do not qualify for any pension programs currently. Eligibility typically requires age 60+ or disability status.'
+  }
+  if (q.includes('insurance')) {
+    if (!profile) return 'Please set up your profile to analyze insurance eligibility.'
+    return eligibleInsurances.length > 0
+      ? `You qualify for the following insurance programs: ${insurancesList}. See the Insurance Finder page for details.`
+      : 'You do not qualify for any insurance programs currently.'
+  }
+  if (q.includes('document') || q.includes('upload')) {
+    const docsCount = context?.documents?.length || 0
+    const actMsg = nextActionText ? `. Next recommended action: ${nextActionText}` : '. All key documents are uploaded and verified.'
+    return `You have uploaded ${docsCount} documents to your Citizen Vault${actMsg}. You can upload more by going to the Documents page.`
+  }
+  if (q.includes('health') || q.includes('score')) {
+    const scoreVal = context?.healthScore ?? 50
+    return `Your profile health score is ${scoreVal}/100. ${context?.proactiveSummary || 'Complete outstanding actions to improve your score.'}`
+  }
+  if (q.includes('ayushman')) {
+    return 'Ayushman Bharat PM-JAY offers free healthcare coverage up to ₹5 Lakh per year for eligible families. To apply, go to the Schemes page and click "Apply Now" next to Ayushman Bharat. You will need your Aadhaar and ration card.'
+  }
+  return 'Thank you. E-Gov Assistant is running in offline fallback mode. Your profile analysis and recommendations are fully active. Feel free to ask about schemes, pensions, or documents.'
 }

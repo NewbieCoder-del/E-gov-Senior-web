@@ -94,14 +94,32 @@ export default function SignupPage() {
           <p className="auth-brand__tagline">
             Join millions of citizens<br />accessing services digitally
           </p>
+          <div 
+            style={{
+              marginTop: '1.25rem',
+              padding: '0.5rem 0.9rem',
+              background: 'rgba(255, 255, 255, 0.1)',
+              border: '1px solid rgba(255, 255, 255, 0.25)',
+              borderRadius: '2rem',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              fontSize: '0.78rem',
+              color: '#ffffff',
+              backdropFilter: 'blur(4px)'
+            }}
+          >
+            <span style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', background: '#34D399', boxShadow: '0 0 8px #34D399' }}></span>
+            <span>🔒 AES-256 Client-Side Encrypted</span>
+          </div>
         </div>
 
         <div className="auth-features">
           {[
-            { emoji: '🔒', text: 'Secure & encrypted' },
-            { emoji: '📱', text: 'Works on any device' },
-            { emoji: '⚡', text: 'Instant access to services' },
-            { emoji: '🇮🇳', text: 'Government of India' },
+            { emoji: '🔒', text: 'W3C Web Crypto local database protection' },
+            { emoji: '📄', text: 'Secure document vault with private key isolation' },
+            { emoji: '🏛️', text: 'Access official government scheme matching' },
+            { emoji: '🇮🇳', text: 'Trusted National Digital Service portal' },
           ].map((f) => (
             <div key={f.text} className="auth-feature-item">
               <span className="auth-feature-item__emoji">{f.emoji}</span>

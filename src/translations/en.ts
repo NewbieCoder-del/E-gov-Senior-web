@@ -150,7 +150,15 @@ export const en = {
     s1: "What schemes am I eligible for?",
     s2: "How do I check my pension status?",
     s3: "What documents do I need to upload?",
-    s4: "How to apply for Ayushman Bharat?"
+    s4: "How to apply for Ayushman Bharat?",
+    micNotSupported: "Speech recognition is not supported in this browser.",
+    micInitError: "Could not initialize Speech Recognition.",
+    micDenied: "Microphone permission was denied.",
+    micFailed: "Speech recognition failed: {error}",
+    readingAloud: "Reading Aloud…",
+    pauseReading: "Pause Reading",
+    resumeReading: "Resume Reading",
+    stopReading: "Stop Reading"
   },
   schemes: {
     central: "Central",
@@ -183,7 +191,15 @@ export const en = {
     showingResults: "Showing {count} pensions",
     noProfileSub: "Set up your profile so we can analyse your pension eligibility.",
     noMatchFilters: "No pensions match your current filters.",
-    footerNote: "Pension data sourced from official government portals (nsap.nic.in and state NIC portals). Benefits shown are indicative — actual amounts vary by state top-up. Click \"Apply Now\" to visit the official government website."
+    footerNote: "Pension data sourced from official government portals (nsap.nic.in and state NIC portals). Benefits shown are indicative — actual amounts vary by state top-up. Click \"Apply Now\" to visit the official government website.",
+    type: {
+      "old-age": "Old Age Pension",
+      "widow": "Widow Pension",
+      "disability": "Disability Pension",
+      "state-old-age": "State Old Age Pension",
+      "state-widow": "State Widow Pension",
+      "state-disability": "State Disability Pension"
+    }
   },
   insurance: {
     completeProfileBanner: "Complete your profile for accurate insurance matching",

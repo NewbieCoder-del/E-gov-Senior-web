@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import {
   Search,
   Landmark,
@@ -28,7 +28,7 @@ import {
   type MatchedScheme,
 } from '../lib/schemesMatcher'
 import type { SchemeCategory, SchemeLevel } from '../data/schemes'
-import { explainEligibility } from '../lib/gemini'
+import { explainEligibility, recommendGenuineSchemesWithAi } from '../lib/gemini'
 
 const CATEGORIES: SchemeCategory[] = [
   'Agriculture',
@@ -77,11 +77,11 @@ function ScoreBar({ score, colorClass }: { score: number; colorClass: string }) 
 }
 
 /* ── Scheme Card ─────────────────────────────────────────── */
-function SchemeCard({ matched }: { matched: MatchedScheme }) {
+function SchemeCard({ matched }: { matched: MatchedScheme & { isAiDiscovered?: boolean } }) {
   const { scheme, score, reasons, caveats } = matched
   const { profile } = useProfile()
   const { speak } = useAccessibility()
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
   const [expanded, setExpanded] = useState(false)
   const [explanation, setExplanation] = useState('')
   const [loadingExpl, setLoadingExpl] = useState(false)
@@ -96,7 +96,7 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
       return
     }
     setLoadingExpl(true)
-    const text = await explainEligibility(profile, scheme, 'Scheme', score, reasons, caveats)
+    const text = await explainEligibility(profile, scheme, 'Scheme', score, reasons, caveats, language)
     setExplanation(text)
     setLoadingExpl(false)
   }
@@ -116,6 +116,11 @@ function SchemeCard({ matched }: { matched: MatchedScheme }) {
           </span>
         </div>
         <div className="scheme-card__header-badges">
+          {matched.isAiDiscovered && (
+            <span className="badge badge--purple" style={{ background: '#F5F3FF', color: '#7C3AED', border: '1px solid #DDD6FE', display: 'flex', alignItems: 'center', gap: '0.2rem', padding: '0.15rem 0.45rem', borderRadius: '9999px', fontSize: '0.68rem', fontWeight: 600 }}>
+              <Sparkles size={10} style={{ color: '#7C3AED' }} /> Live AI
+            </span>
+          )}
           <span className={`scheme-level-badge scheme-level-badge--${scheme.level.toLowerCase()}`}>
             {scheme.level === 'Central' ? t('schemes.central', { defaultValue: 'Central' }) : t('schemes.state', { defaultValue: 'State' })}
           </span>
@@ -282,19 +287,63 @@ function IncompleteBanner({ percent, missing }: { percent: number; missing: stri
 /* ── Main Page ───────────────────────────────────────────── */
 export default function SchemesPage() {
   const { profile, completion } = useProfile()
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
 
   const [search, setSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<SchemeCategory | 'All'>('All')
   const [selectedLevel, setSelectedLevel] = useState<SchemeLevel | 'All'>('All')
 
+  /* AI loading and matched schemes states */
+  const [aiMatched, setAiMatched] = useState<any[]>([])
+  const [loadingAi, setLoadingAi] = useState(false)
+
   /* Run matching engine — memoised on profile changes */
   const allMatched = useMemo(() => matchSchemes(profile, SCHEMES), [profile])
+
+  /* Fetch live genuine schemes using Gemini on load/mount */
+  useEffect(() => {
+    if (!profile) return
+    const cacheKey = `egov_ai_schemes_${profile.age}_${profile.state}_${profile.occupation}_${language}`
+    const cached = sessionStorage.getItem(cacheKey)
+    if (cached) {
+      try {
+        setAiMatched(JSON.parse(cached))
+        return
+      } catch (e) {}
+    }
+
+    const fetchLive = async () => {
+      setLoadingAi(true)
+      try {
+        const results = await recommendGenuineSchemesWithAi(profile, 'Scheme', language)
+        const decorated = results.map(item => ({
+          ...item,
+          isAiDiscovered: true,
+        }))
+        setAiMatched(decorated)
+        sessionStorage.setItem(cacheKey, JSON.stringify(decorated))
+      } catch (err) {
+        console.error('Failed to fetch AI schemes', err)
+      } finally {
+        setLoadingAi(false)
+      }
+    }
+
+    const timer = setTimeout(fetchLive, 500)
+    return () => clearTimeout(timer)
+  }, [profile, language])
+
+  /* Merge local matches and AI matches */
+  const allMatchedCombined = useMemo(() => {
+    const localIds = new Set(allMatched.map(m => m.scheme.id))
+    const uniqueAi = aiMatched.filter(m => !localIds.has(m.scheme.id))
+    return [...allMatched, ...uniqueAi]
+  }, [allMatched, aiMatched])
 
   /* Apply search + category + level filters */
   const filtered = useMemo(() => {
     const q = search.toLowerCase()
-    return allMatched.filter((m) => {
+    return allMatchedCombined.filter((m) => {
       const matchSearch =
         !q ||
         m.scheme.name.toLowerCase().includes(q) ||
@@ -305,7 +354,7 @@ export default function SchemesPage() {
       const matchLevel = selectedLevel === 'All' || m.scheme.level === selectedLevel
       return matchSearch && matchCat && matchLevel
     })
-  }, [allMatched, search, selectedCategory, selectedLevel])
+  }, [allMatchedCombined, search, selectedCategory, selectedLevel])
 
   const schemeCount = allMatched.length
   const highMatchCount = allMatched.filter((m) => m.score >= 75).length
@@ -338,6 +387,14 @@ export default function SchemesPage() {
 
       {/* Profile completion warning */}
       <IncompleteBanner percent={completion.percent} missing={completion.missingLabels} />
+
+      {/* AI Searching status banner */}
+      {loadingAi && (
+        <div className="ai-searching-banner animate-pulse" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.75rem 1rem', background: '#F5F3FF', border: '1px solid #DDD6FE', borderRadius: '0.5rem', marginBottom: '1rem', fontSize: '0.88rem', color: '#6D28D9', fontWeight: 500 }}>
+          <Loader2 size={16} className="spin" style={{ color: '#7C3AED' }} />
+          <span>✨ AI is scanning national databases (myScheme, India.gov.in) for additional real-time schemes matching your profile...</span>
+        </div>
+      )}
 
       {/* Search toolbar */}
       <div className="schemes-toolbar">

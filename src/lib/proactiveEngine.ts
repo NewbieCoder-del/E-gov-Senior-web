@@ -35,7 +35,7 @@ export interface DocumentHealthInfo {
   recommendations: string[]
 }
 
-const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent'
+const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
 
 /* ── 1. Document Health Engine ──────────────────────────── */
 export function getDocumentHealth(documents: DocumentRecord[]): DocumentHealthInfo {
@@ -292,6 +292,10 @@ export function getSmartTaskList(
 }
 
 /* ── 5. Dynamic Gemini Proactive Summary ────────────────── */
+
+// In-flight guard: prevents multiple simultaneous Gemini calls
+let _proactiveSummaryInFlight = false
+
 export async function explainInsightsWithAi(
   stats: {
     completionPercent: number
@@ -305,7 +309,7 @@ export async function explainInsightsWithAi(
 ): Promise<string> {
   const langName = language === 'hi' ? 'Hindi' : language === 'kn' ? 'Kannada' : 'English'
 
-  // Deterministic fallbacks if key is missing
+  // Deterministic fallbacks if key is missing or rate-limited
   const getFallback = () => {
     if (language === 'hi') {
       return `नमस्ते। आपकी प्रोफ़ाइल ${stats.completionPercent}% पूरी है। आपके पास ${stats.schemeCount} मेल खाती सरकारी योजनाएं हैं। हम आपके डैशबोर्ड में सूचीबद्ध शीर्ष ${stats.topActions.length} कार्यों को पूरा करने की सलाह देते हैं।`
@@ -313,10 +317,14 @@ export async function explainInsightsWithAi(
     if (language === 'kn') {
       return `ನಮಸ್ತೆ. ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ${stats.completionPercent}% ಪೂರ್ಣಗೊಂಡಿದೆ. ನೀವು ${stats.schemeCount} ಹೊಂದಾಣಿಕೆಯ ಸರ್ಕಾರಿ ಯೋಜನೆಗಳನ್ನು ಹೊಂದಿದ್ದೀರಿ. ನಿಮ್ಮ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ಪಟ್ಟಿ ಮಾಡಲಾದ ಪ್ರಮುಖ ${stats.topActions.length} ಕಾರ್ಯಗಳನ್ನು ಪೂರ್ಣಗೊಳಿಸಲು ನಾವು ಶಿಫಾರಸು ಮಾಡುತ್ತೇವೆ.`
     }
-    return `Namaste. Your profile is ${stats.completionPercent}% complete. You qualify for ${stats.schemeCount} matched government benefits. We highly recommend completing the top ${stats.topActions.length} recommendations on your dashboard to unlock further opportunities.`
+    return `Namaste! Your profile is ${stats.completionPercent}% complete and you qualify for ${stats.schemeCount} matched government benefits. Complete the recommended actions on your dashboard to unlock more opportunities.`
   }
 
   if (!apiKey) return getFallback()
+
+  // Deduplicate: if a call is already in-flight, return fallback
+  if (_proactiveSummaryInFlight) return getFallback()
+  _proactiveSummaryInFlight = true
 
   const systemInstructions = `You are the E-Gov Proactive Assistant. Speak to a senior citizen in India.
 Summarize their current status and recommended next steps in a single, friendly, respectful paragraph.
@@ -349,12 +357,20 @@ Task: Write the respectful greeting and guidance paragraph in ${langName}.`
       }),
     })
 
-    if (!response.ok) throw new Error('API failure')
+    if (response.status === 429) {
+      // Rate limited — return deterministic fallback silently
+      return getFallback()
+    }
+
+    if (!response.ok) throw new Error(`API failure: ${response.status}`)
     const json = (await response.json()) as Record<string, any>
     const answer = json.candidates?.[0]?.content?.parts?.[0]?.text as string | undefined
     return answer ? answer.trim() : getFallback()
   } catch (err) {
     console.warn('Failed to call Gemini proactive summary', err)
     return getFallback()
+  } finally {
+    // Release in-flight lock after a 5-second cooldown
+    setTimeout(() => { _proactiveSummaryInFlight = false }, 5000)
   }
 }

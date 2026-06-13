@@ -119,8 +119,12 @@ export function ProactiveProvider({ children }: { children: React.ReactNode }) {
   }, [cacheKey, completion.percent, documents.length, language, nextActions, tasks, matchedSchemes.length])
 
   // Stability guard: only fire when cacheKey changes (prevents double-fire on first load)
+  // 8s delay prevents 429 rate-limit from simultaneous calls on page load
   useEffect(() => {
-    fetchAiSummary()
+    const timer = setTimeout(() => {
+      fetchAiSummary()
+    }, 8000)
+    return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cacheKey])
 

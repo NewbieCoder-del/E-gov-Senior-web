@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import {
   HeartHandshake,
   CheckCircle,
@@ -28,7 +28,7 @@ import {
   type MatchedPension,
 } from '../lib/pensionMatcher'
 import { scoreColorClass, scoreLabel } from '../lib/schemesMatcher'
-import { explainEligibility } from '../lib/gemini'
+import { explainEligibility, recommendGenuineSchemesWithAi } from '../lib/gemini'
 
 /* ── Filter helpers ──────────────────────────────────────── */
 const PENSION_TYPES: PensionType[] = [
@@ -74,11 +74,11 @@ function IncompleteBanner({ percent, missing }: { percent: number; missing: stri
 }
 
 /* ── Pension Card ────────────────────────────────────────── */
-function PensionCard({ matched }: { matched: MatchedPension }) {
+function PensionCard({ matched }: { matched: MatchedPension & { isAiDiscovered?: boolean } }) {
   const { pension, score, reasons, caveats, isEligible } = matched
   const { profile } = useProfile()
   const { speak } = useAccessibility()
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
   const [showDocs, setShowDocs] = useState(false)
   const [explanation, setExplanation] = useState('')
   const [loadingExpl, setLoadingExpl] = useState(false)
@@ -94,7 +94,7 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
       return
     }
     setLoadingExpl(true)
-    const text = await explainEligibility(profile, pension, 'Pension', score, reasons, caveats)
+    const text = await explainEligibility(profile, pension, 'Pension', score, reasons, caveats, language)
     setExplanation(text)
     setLoadingExpl(false)
   }
@@ -115,7 +115,14 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
           <span className="pension-card__emoji" aria-hidden="true">{meta.emoji}</span>
         </div>
         <div className="pension-card__badges">
-          <span className={`pension-type-badge ${meta.color}`}>{pension.type}</span>
+          {matched.isAiDiscovered && (
+            <span className="badge badge--purple" style={{ background: '#F5F3FF', color: '#7C3AED', border: '1px solid #DDD6FE', display: 'flex', alignItems: 'center', gap: '0.2rem', padding: '0.15rem 0.45rem', borderRadius: '9999px', fontSize: '0.68rem', fontWeight: 600 }}>
+              <Sparkles size={10} style={{ color: '#7C3AED' }} /> Live AI
+            </span>
+          )}
+          <span className={`pension-type-badge ${meta.color}`}>
+            {t('pension.type.' + pension.type.toLowerCase().replace(/\s+/g, '-'), { defaultValue: pension.type })}
+          </span>
           <span className={`scheme-score-pill ${cc}`} aria-label={`Match score ${score}%`}>
             <Star size={11} aria-hidden="true" />
             {score}%
@@ -275,16 +282,60 @@ function PensionCard({ matched }: { matched: MatchedPension }) {
 /* ── Main Page ───────────────────────────────────────────── */
 export default function PensionPage() {
   const { profile, completion } = useProfile()
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
 
   const [search, setSearch] = useState('')
   const [selectedType, setSelectedType] = useState<PensionType | 'All'>('All')
 
+  /* AI loading and matched pensions states */
+  const [aiMatched, setAiMatched] = useState<any[]>([])
+  const [loadingAi, setLoadingAi] = useState(false)
+
   const allMatched = useMemo(() => matchPensions(profile, PENSIONS), [profile])
+
+  /* Fetch live genuine pensions using Gemini on load/mount */
+  useEffect(() => {
+    if (!profile) return
+    const cacheKey = `egov_ai_pensions_${profile.age}_${profile.state}_${profile.occupation}_${language}`
+    const cached = sessionStorage.getItem(cacheKey)
+    if (cached) {
+      try {
+        setAiMatched(JSON.parse(cached))
+        return
+      } catch (e) {}
+    }
+
+    const fetchLive = async () => {
+      setLoadingAi(true)
+      try {
+        const results = await recommendGenuineSchemesWithAi(profile, 'Pension', language)
+        const decorated = results.map(item => ({
+          ...item,
+          isAiDiscovered: true,
+        }))
+        setAiMatched(decorated)
+        sessionStorage.setItem(cacheKey, JSON.stringify(decorated))
+      } catch (err) {
+        console.error('Failed to fetch AI pensions', err)
+      } finally {
+        setLoadingAi(false)
+      }
+    }
+
+    const timer = setTimeout(fetchLive, 500)
+    return () => clearTimeout(timer)
+  }, [profile, language])
+
+  /* Merge local matches and AI matches */
+  const allMatchedCombined = useMemo(() => {
+    const localIds = new Set(allMatched.map(m => m.pension.id))
+    const uniqueAi = aiMatched.filter(m => !localIds.has(m.pension.id))
+    return [...allMatched, ...uniqueAi]
+  }, [allMatched, aiMatched])
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase()
-    return allMatched.filter((m) => {
+    return allMatchedCombined.filter((m) => {
       const matchSearch =
         !q ||
         m.pension.name.toLowerCase().includes(q) ||
@@ -294,9 +345,10 @@ export default function PensionPage() {
       const matchType = selectedType === 'All' || m.pension.type === selectedType
       return matchSearch && matchType
     })
-  }, [allMatched, search, selectedType])
+  }, [allMatchedCombined, search, selectedType])
 
-  const eligibleCount = allMatched.filter((m) => m.isEligible).length
+  const eligibleCount = allMatchedCombined.filter((m) => m.isEligible).length
+  const totalMatchedCount = allMatchedCombined.length
 
   return (
     <div className="page pension-page">
@@ -306,14 +358,14 @@ export default function PensionPage() {
           <h2 className="page-header__title">{t('dashboard.pensionTitle')}</h2>
           <p className="page-header__sub">
             {profile
-              ? t('pension.subtitleMatched', { matched: allMatched.length, count: eligibleCount, defaultValue: `${allMatched.length} pensions matched · ${eligibleCount} you are eligible for` })
+              ? t('pension.subtitleMatched', { matched: totalMatchedCount, count: eligibleCount, defaultValue: `${totalMatchedCount} pensions matched · ${eligibleCount} you are eligible for` })
               : t('dashboard.noMatches')}
           </p>
         </div>
         <div className="schemes-summary-badges">
           <span className="badge badge--blue">
             <HeartHandshake size={12} aria-hidden="true" />
-            {t('schemes.matchedBadge', { count: allMatched.length, defaultValue: `${allMatched.length} Matched` })}
+            {t('schemes.matchedBadge', { count: totalMatchedCount, defaultValue: `${totalMatchedCount} Matched` })}
           </span>
           {eligibleCount > 0 && (
             <span className="badge badge--success">
@@ -326,6 +378,14 @@ export default function PensionPage() {
 
       {/* Incomplete profile warning */}
       <IncompleteBanner percent={completion.percent} missing={completion.missingLabels} />
+
+      {/* AI Searching status banner */}
+      {loadingAi && (
+        <div className="ai-searching-banner animate-pulse" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.75rem 1rem', background: '#F5F3FF', border: '1px solid #DDD6FE', borderRadius: '0.5rem', marginBottom: '1rem', fontSize: '0.88rem', color: '#6D28D9', fontWeight: 500 }}>
+          <Loader2 size={16} className="spin" style={{ color: '#7C3AED' }} />
+          <span>✨ AI is scanning national databases (NSAP, state portals) for additional real-time pension plans matching your profile...</span>
+        </div>
+      )}
 
       {/* Toolbar */}
       <div className="schemes-toolbar">
@@ -361,7 +421,7 @@ export default function PensionPage() {
               aria-pressed={selectedType === tVal}
               id={`pension-type-${tVal.toLowerCase().replace(/\s+/g, '-')}`}
             >
-              {PENSION_TYPE_META[tVal].emoji} {tVal}
+              {PENSION_TYPE_META[tVal].emoji} {t('pension.type.' + tVal.toLowerCase().replace(/\s+/g, '-'), { defaultValue: tVal })}
             </button>
           ))}
         </div>

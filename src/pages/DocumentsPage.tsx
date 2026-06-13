@@ -88,10 +88,13 @@ export default function DocumentsPage() {
     window.open(url, '_blank', 'noopener,noreferrer')
   }
 
-  /* Upload success */
-  function onUploadSuccess() {
+  /* Upload success — called by UploadModal after upload + optional AI analysis */
+  function onUploadSuccess(docType?: string) {
     setShowUpload(false)
-    setToast({ message: t('documents.uploadSuccess'), type: 'success' })
+    const message = docType
+      ? `✨ ${docType} uploaded and analyzed by AI!`
+      : t('documents.uploadSuccess')
+    setToast({ message, type: 'success' })
     loadDocuments()
   }
 

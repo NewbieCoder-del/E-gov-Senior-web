@@ -13,6 +13,8 @@ import {
   ScanText,
   RefreshCw,
   Sparkles,
+  ShieldCheck,
+  Lock,
 } from 'lucide-react'
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -310,6 +312,10 @@ export default function ProfilePage() {
           <h2 className="profile-card__name">{user?.fullName ?? '—'}</h2>
           <p className="profile-card__email">{user?.email ?? '—'}</p>
           <div className="profile-card__badges">
+            <span className="badge badge--success" style={{ background: '#ECFDF5', color: '#047857', border: '1px solid #A7F3D0', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+              <ShieldCheck size={12} aria-hidden="true" style={{ color: '#059669' }} />
+              Secure Vault
+            </span>
             {profile?.state && (
               <span className="badge badge--blue">
                 <MapPin size={12} aria-hidden="true" />
@@ -349,6 +355,16 @@ export default function ProfilePage() {
           </button>
         )}
       </div>
+
+      {/* ── Secure Vault Banner ────────────────────────────── */}
+      <div className="ai-searching-banner animate-fade-in-up" style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', padding: '1rem', background: '#ECFDF5', border: '1px solid #A7F3D0', borderRadius: '0.5rem', marginBottom: '1.5rem', fontSize: '0.82rem', color: '#047857', lineHeight: '1.4' }}>
+        <ShieldCheck size={18} style={{ color: '#059669', flexShrink: 0, marginTop: '0.1rem' }} aria-hidden="true" />
+        <div>
+          <span style={{ fontWeight: 700, display: 'block', marginBottom: '0.2rem' }}>🔒 Client-Side AES-256-GCM Secure Encryption Vault Active</span>
+          <span>Your personally identifiable information (PII) is encrypted locally inside your browser before being saved. Decryption happens instantly upon loading. Data remains fully private and secure from unauthorized access.</span>
+        </div>
+      </div>
+
 
       {/* ── Loading state ──────────────────────────────────── */}
       {loading && (
@@ -483,27 +499,45 @@ export default function ProfilePage() {
           ) : (
             <dl className="detail-list">
               <div className="detail-row">
-                <dt>{t('profile.fullName')}</dt>
+                <dt style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <Lock size={11} style={{ color: '#059669' }} aria-hidden="true" />
+                  {t('profile.fullName')}
+                </dt>
                 <dd>{profile.full_name ?? '—'}</dd>
               </div>
               <div className="detail-row">
-                <dt>{t('profile.age')}</dt>
+                <dt style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <Lock size={11} style={{ color: '#059669' }} aria-hidden="true" />
+                  {t('profile.age')}
+                </dt>
                 <dd>{profile.age ?? '—'}</dd>
               </div>
               <div className="detail-row">
-                <dt>{t('profile.gender')}</dt>
+                <dt style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <Lock size={11} style={{ color: '#059669' }} aria-hidden="true" />
+                  {t('profile.gender')}
+                </dt>
                 <dd>{profile.gender ?? '—'}</dd>
               </div>
               <div className="detail-row">
-                <dt>{t('profile.state')}</dt>
+                <dt style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <Lock size={11} style={{ color: '#059669' }} aria-hidden="true" />
+                  {t('profile.state')}
+                </dt>
                 <dd>{profile.state ?? '—'}</dd>
               </div>
               <div className="detail-row">
-                <dt>{t('profile.occupation')}</dt>
+                <dt style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <Lock size={11} style={{ color: '#059669' }} aria-hidden="true" />
+                  {t('profile.occupation')}
+                </dt>
                 <dd>{profile.occupation ?? '—'}</dd>
               </div>
               <div className="detail-row">
-                <dt>{t('profile.annualIncome')}</dt>
+                <dt style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <Lock size={11} style={{ color: '#059669' }} aria-hidden="true" />
+                  {t('profile.annualIncome')}
+                </dt>
                 <dd>
                   {profile.annual_income !== null
                     ? `₹${profile.annual_income.toLocaleString('en-IN')}`
@@ -511,7 +545,10 @@ export default function ProfilePage() {
                 </dd>
               </div>
               <div className="detail-row">
-                <dt>{t('profile.disability')}</dt>
+                <dt style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <Lock size={11} style={{ color: '#059669' }} aria-hidden="true" />
+                  {t('profile.disability')}
+                </dt>
                 <dd>
                   {profile.is_disabled ? (
                     <span className="badge badge--blue">{t('profile.yes')}</span>
@@ -521,7 +558,10 @@ export default function ProfilePage() {
                 </dd>
               </div>
               <div className="detail-row">
-                <dt>{t('profile.senior')}</dt>
+                <dt style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <Lock size={11} style={{ color: '#059669' }} aria-hidden="true" />
+                  {t('profile.senior')}
+                </dt>
                 <dd>
                   {profile.is_senior ? (
                     <span className="badge badge--blue">{t('profile.yes')}</span>
@@ -543,7 +583,8 @@ export default function ProfilePage() {
           <div className="profile-form">
             {/* Full Name */}
             <div className="form-field">
-              <label htmlFor="pf-name" className="form-label">
+              <label htmlFor="pf-name" className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <Lock size={11} style={{ color: '#059669' }} aria-hidden="true" />
                 {t('profile.fullName')} <span className="form-required" aria-hidden="true">*</span>
               </label>
               <input
@@ -564,7 +605,8 @@ export default function ProfilePage() {
 
             {/* Age */}
             <div className="form-field">
-              <label htmlFor="pf-age" className="form-label">
+              <label htmlFor="pf-age" className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <Lock size={11} style={{ color: '#059669' }} aria-hidden="true" />
                 {t('profile.age')} <span className="form-required" aria-hidden="true">*</span>
               </label>
               <input
@@ -586,7 +628,10 @@ export default function ProfilePage() {
 
             {/* Gender */}
             <div className="form-field">
-              <label htmlFor="pf-gender" className="form-label">{t('profile.gender')}</label>
+              <label htmlFor="pf-gender" className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <Lock size={11} style={{ color: '#059669' }} aria-hidden="true" />
+                {t('profile.gender')}
+              </label>
               <select
                 id="pf-gender"
                 className="form-select"
@@ -602,7 +647,8 @@ export default function ProfilePage() {
 
             {/* State */}
             <div className="form-field">
-              <label htmlFor="pf-state" className="form-label">
+              <label htmlFor="pf-state" className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <Lock size={11} style={{ color: '#059669' }} aria-hidden="true" />
                 {t('profile.state')} <span className="form-required" aria-hidden="true">*</span>
               </label>
               <select
@@ -625,7 +671,10 @@ export default function ProfilePage() {
 
             {/* Occupation */}
             <div className="form-field">
-              <label htmlFor="pf-occupation" className="form-label">{t('profile.occupation')}</label>
+              <label htmlFor="pf-occupation" className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <Lock size={11} style={{ color: '#059669' }} aria-hidden="true" />
+                {t('profile.occupation')}
+              </label>
               <select
                 id="pf-occupation"
                 className="form-select"
@@ -641,7 +690,10 @@ export default function ProfilePage() {
 
             {/* Annual Income */}
             <div className="form-field">
-              <label htmlFor="pf-income" className="form-label">{t('profile.annualIncome')}</label>
+              <label htmlFor="pf-income" className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <Lock size={11} style={{ color: '#059669' }} aria-hidden="true" />
+                {t('profile.annualIncome')}
+              </label>
               <input
                 id="pf-income"
                 type="number"
@@ -659,7 +711,10 @@ export default function ProfilePage() {
             <div className="profile-toggles">
               <label className="toggle-field" htmlFor="pf-disabled">
                 <div className="toggle-field__body">
-                  <span className="toggle-field__label">{t('profile.disability')}</span>
+                  <span className="toggle-field__label" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <Lock size={11} style={{ color: '#059669' }} aria-hidden="true" />
+                    {t('profile.disability')}
+                  </span>
                   <span className="toggle-field__sub">{t('profile.disabilitySub')}</span>
                 </div>
                 <button
@@ -677,7 +732,10 @@ export default function ProfilePage() {
 
               <label className="toggle-field" htmlFor="pf-senior">
                 <div className="toggle-field__body">
-                  <span className="toggle-field__label">{t('profile.senior')}</span>
+                  <span className="toggle-field__label" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <Lock size={11} style={{ color: '#059669' }} aria-hidden="true" />
+                    {t('profile.senior')}
+                  </span>
                   <span className="toggle-field__sub">{t('profile.seniorSub')}</span>
                 </div>
                 <button

@@ -61,14 +61,32 @@ export default function LoginPage() {
           <p className="auth-brand__tagline">
             Your secure gateway to<br />government services
           </p>
+          <div 
+            style={{
+              marginTop: '1.25rem',
+              padding: '0.5rem 0.9rem',
+              background: 'rgba(255, 255, 255, 0.1)',
+              border: '1px solid rgba(255, 255, 255, 0.25)',
+              borderRadius: '2rem',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              fontSize: '0.78rem',
+              color: '#ffffff',
+              backdropFilter: 'blur(4px)'
+            }}
+          >
+            <span style={{ display: 'inline-block', width: '6px', height: '6px', borderRadius: '50%', background: '#34D399', boxShadow: '0 0 8px #34D399' }}></span>
+            <span>🔒 AES-256 Client-Side Encrypted</span>
+          </div>
         </div>
 
         <div className="auth-features">
           {[
-            { emoji: '📄', text: 'Manage your documents' },
-            { emoji: '🏛️', text: 'Access government schemes' },
-            { emoji: '💰', text: 'Track pension benefits' },
-            { emoji: '🤖', text: 'AI-powered assistance' },
+            { emoji: '🔒', text: 'W3C Web Crypto local database protection' },
+            { emoji: '📄', text: 'Secure document vault with private key isolation' },
+            { emoji: '🏛️', text: 'Access official government scheme matching' },
+            { emoji: '🤖', text: 'AI assistant with total profile privacy' },
           ].map((f) => (
             <div key={f.text} className="auth-feature-item">
               <span className="auth-feature-item__emoji">{f.emoji}</span>

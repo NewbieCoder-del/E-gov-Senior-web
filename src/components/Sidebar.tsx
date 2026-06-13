@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom'
 import { navItems } from '../config/navigation'
-import { Shield, ChevronRight } from 'lucide-react'
+import { Shield, ChevronRight, ShieldCheck } from 'lucide-react'
 import { useLanguage } from '../contexts/LanguageContext'
 
 interface SidebarProps {
@@ -67,6 +67,32 @@ export function Sidebar({ collapsed = false }: SidebarProps) {
           })}
         </ul>
       </nav>
+
+      {/* Security Badge */}
+      {!collapsed && (
+        <div 
+          className="sidebar__security-badge" 
+          style={{
+            margin: '0.75rem 1rem',
+            padding: '0.75rem',
+            background: 'rgba(16, 185, 129, 0.08)',
+            border: '1px solid rgba(16, 185, 129, 0.2)',
+            borderRadius: '0.5rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            fontSize: '0.75rem',
+            color: '#047857',
+            transition: 'all 0.3s ease'
+          }}
+        >
+          <ShieldCheck size={16} style={{ color: '#10B981', flexShrink: 0 }} aria-hidden="true" />
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <span style={{ fontWeight: 700, letterSpacing: '0.01em' }}>AES-256 Vault Active</span>
+            <span style={{ color: '#065F46', opacity: 0.8, fontSize: '0.68rem', marginTop: '0.05rem' }}>Local encryption enabled</span>
+          </div>
+        </div>
+      )}
 
       {/* Footer */}
       <div className="sidebar__footer">

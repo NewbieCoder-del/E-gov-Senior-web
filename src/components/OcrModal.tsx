@@ -1,24 +1,24 @@
 import { useState, useEffect, useRef } from 'react'
 import {
   X,
-  ScanText,
+  Sparkles,
   CheckCircle,
   AlertCircle,
   Loader2,
   Copy,
-  Clock,
   FileText,
-  Gauge,
+  User,
+  Calendar,
+  MapPin,
+  Hash,
+  Briefcase,
+  RefreshCw,
   ChevronDown,
   ChevronUp,
-  Sparkles,
 } from 'lucide-react'
-import { runOcr, formatDuration } from '../lib/ocr'
-import { extractWithGemini } from '../lib/gemini'
+import { analyzeDocumentWithGemini, type VisionAnalysisResult } from '../lib/gemini'
 import { getDocumentUrl } from '../lib/documents'
 import type { DocumentRecord } from '../types/documents'
-import type { OcrProgress, OcrResult } from '../types/ocr'
-import type { ExtractionResult } from '../types/extraction'
 import { useProfile } from '../contexts/ProfileContext'
 
 interface OcrModalProps {
@@ -26,131 +26,165 @@ interface OcrModalProps {
   onClose: () => void
 }
 
-type Phase = 'ready' | 'running' | 'done' | 'error' | 'extracting' | 'extracted'
+type Phase = 'loading' | 'analyzing' | 'done' | 'error' | 'applying' | 'applied'
 
 export function OcrModal({ document, onClose }: OcrModalProps) {
-  const [phase, setPhase] = useState<Phase>('ready')
-  const [progress, setProgress] = useState<OcrProgress>({
-    status: 'idle',
-    percent: 0,
-    step: 'Ready to process',
-  })
-  const [result, setResult] = useState<OcrResult | null>(null)
+  const [phase, setPhase] = useState<Phase>('loading')
+  const [aiStep, setAiStep] = useState('Initializing…')
+  const [result, setResult] = useState<VisionAnalysisResult | null>(null)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
-  const [textExpanded, setTextExpanded] = useState(true)
-  const [extractionResult, setExtractionResult] = useState<ExtractionResult | null>(null)
-  const [extractionError, setExtractionError] = useState('')
-  const [extractionProgress, setExtractionProgress] = useState('')
+  const [textExpanded, setTextExpanded] = useState(false)
+  const [applyError, setApplyError] = useState('')
   const abortRef = useRef(false)
-  const { setSuggestions } = useProfile()
+  const hasStarted = useRef(false)
+  const { profile, saveProfile, setSuggestions } = useProfile()
 
-  /* Reset abort flag on mount */
+  /* Auto-start analysis when modal opens */
   useEffect(() => {
     abortRef.current = false
+    if (!hasStarted.current) {
+      hasStarted.current = true
+      runAnalysis()
+    }
     return () => { abortRef.current = true }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  async function handleRun() {
-    setPhase('running')
+  async function runAnalysis() {
+    setPhase('loading')
     setError('')
     setResult(null)
-    setProgress({ status: 'fetching', percent: 5, step: 'Getting document URL…' })
+    setAiStep('Getting document URL…')
 
     try {
-      /* 1. Get a fresh signed URL */
+      // Step 1 – Get signed URL
       const url = await getDocumentUrl(document.file_path)
-      if (!url) throw new Error('Could not generate a download link. Please try again.')
+      if (!url) throw new Error('Could not generate a download link.')
       if (abortRef.current) return
 
-      /* 2. Run OCR with live progress */
-      const ocr = await runOcr(url, document.file_path, (p) => {
-        if (!abortRef.current) setProgress(p)
-      })
+      setAiStep('Downloading document…')
+      setPhase('analyzing')
 
+      // Step 2 – Fetch the file blob
+      const response = await fetch(url)
+      if (!response.ok) throw new Error(`Failed to fetch document (HTTP ${response.status})`)
+      const blob = await response.blob()
       if (abortRef.current) return
-      if (ocr.text) sessionStorage.setItem('egov_last_ocr_text', ocr.text)
-      setResult(ocr)
-      setPhase('done')
-    } catch (err) {
-      if (abortRef.current) return
-      setError(err instanceof Error ? err.message : 'OCR failed. Please try again.')
-      setPhase('error')
-    }
-  }
 
-  async function handleAnalyze() {
-    if (!result?.text) return
-    setPhase('extracting')
-    setExtractionError('')
-    setExtractionProgress('Initializing extraction…')
-
-    try {
-      const { data, error } = await extractWithGemini(result.text, (step) => {
-        if (!abortRef.current) setExtractionProgress(step)
-      })
+      // Step 3 – Run Gemini Vision analysis
+      const { data, error: visionError } = await analyzeDocumentWithGemini(
+        blob,
+        (step) => { if (!abortRef.current) setAiStep(step) },
+      )
 
       if (abortRef.current) return
 
-      if (error) {
-        setExtractionError(error.message)
-        setPhase('done')
+      if (visionError || !data) {
+        setError(visionError?.message ?? 'AI analysis failed. Please try again.')
+        setPhase('error')
         return
       }
 
-      if (data) {
-        setExtractionResult(data)
-        setPhase('extracted')
+      setResult(data)
+      setPhase('done')
 
-        // Map fields to profile suggestions
-        const suggestedFields: any = {}
-        if (data.name?.value) suggestedFields.full_name = data.name.value
-        if (data.dob?.value) {
-          const birthDate = new Date(data.dob.value)
-          if (!isNaN(birthDate.getTime())) {
-            const today = new Date()
-            let calculatedAge = today.getFullYear() - birthDate.getFullYear()
-            const m = today.getMonth() - birthDate.getMonth()
-            if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
-              calculatedAge--
-            }
-            suggestedFields.age = calculatedAge
-            suggestedFields.is_senior = calculatedAge >= 60
-          }
+      // Auto-populate profile suggestions
+      const suggestedFields: Record<string, any> = {}
+      if (data.name?.value) suggestedFields.full_name = data.name.value
+      if (data.dob?.value) {
+        const bd = new Date(data.dob.value)
+        if (!isNaN(bd.getTime())) {
+          const today = new Date()
+          let age = today.getFullYear() - bd.getFullYear()
+          const m = today.getMonth() - bd.getMonth()
+          if (m < 0 || (m === 0 && today.getDate() < bd.getDate())) age--
+          suggestedFields.age = age
+          suggestedFields.is_senior = age >= 60
         }
-        if (data.gender?.value) {
-          const g = data.gender.value.toLowerCase()
-          if (g.startsWith('m')) suggestedFields.gender = 'Male'
-          else if (g.startsWith('f')) suggestedFields.gender = 'Female'
-          else suggestedFields.gender = 'Other'
-        }
-        if (data.state?.value) suggestedFields.state = data.state.value
-        if (data.occupation?.value) suggestedFields.occupation = data.occupation.value
-        if (data.is_disabled?.value !== null && data.is_disabled?.value !== undefined) {
-          suggestedFields.is_disabled = data.is_disabled.value
-        }
-        if (data.is_senior?.value !== null && data.is_senior?.value !== undefined) {
-          suggestedFields.is_senior = data.is_senior.value
-        }
+      }
+      if (data.gender?.value) {
+        const g = data.gender.value.toLowerCase()
+        suggestedFields.gender = g.startsWith('m') ? 'Male' : g.startsWith('f') ? 'Female' : 'Other'
+      }
+      if (data.state?.value) suggestedFields.state = data.state.value
+      if (data.occupation?.value) suggestedFields.occupation = data.occupation.value
+      if (data.is_disabled?.value !== null && data.is_disabled?.value !== undefined) {
+        suggestedFields.is_disabled = data.is_disabled.value
+      }
+      if (data.is_senior?.value !== null && data.is_senior?.value !== undefined) {
+        suggestedFields.is_senior = data.is_senior.value
+      }
 
+      if (Object.keys(suggestedFields).length > 0) {
         setSuggestions({
           sourceDocId: document.id,
           sourceDocName: document.file_name,
-          docType: data.document_type.value || 'Unknown Document',
+          docType: data.document_type.value ?? 'Unknown Document',
           extractedFields: suggestedFields,
           timestamp: new Date().toISOString(),
         })
       }
+
     } catch (err) {
       if (abortRef.current) return
-      setExtractionError(err instanceof Error ? err.message : 'Extraction failed.')
+      setError(err instanceof Error ? err.message : 'Analysis failed. Please try again.')
+      setPhase('error')
+    }
+  }
+
+  async function handleApplyToProfile() {
+    if (!result) return
+    setPhase('applying')
+    setApplyError('')
+
+    try {
+      const base = profile ?? {
+        full_name: null, age: null, gender: null, state: null,
+        occupation: null, annual_income: null, is_disabled: false, is_senior: false,
+      }
+      const updated = { ...base }
+      if (result.name?.value) updated.full_name = result.name.value
+      if (result.dob?.value) {
+        const bd = new Date(result.dob.value)
+        if (!isNaN(bd.getTime())) {
+          const today = new Date()
+          let age = today.getFullYear() - bd.getFullYear()
+          const m = today.getMonth() - bd.getMonth()
+          if (m < 0 || (m === 0 && today.getDate() < bd.getDate())) age--
+          updated.age = age
+          updated.is_senior = age >= 60
+        }
+      }
+      if (result.gender?.value) {
+        const g = result.gender.value.toLowerCase()
+        updated.gender = g.startsWith('m') ? 'Male' : g.startsWith('f') ? 'Female' : 'Other'
+      }
+      if (result.state?.value) updated.state = result.state.value
+      if (result.occupation?.value) updated.occupation = result.occupation.value
+      if (result.is_disabled?.value !== null && result.is_disabled?.value !== undefined) {
+        updated.is_disabled = result.is_disabled.value ?? false
+      }
+      if (result.is_senior?.value !== null && result.is_senior?.value !== undefined) {
+        updated.is_senior = result.is_senior.value ?? false
+      }
+
+      const res = await saveProfile(updated)
+      if (res.success) {
+        setPhase('applied')
+      } else {
+        setApplyError(res.error ?? 'Could not save profile.')
+        setPhase('done')
+      }
+    } catch {
+      setApplyError('An error occurred while applying to profile.')
       setPhase('done')
     }
   }
 
   async function handleCopy() {
-    if (!result?.text) return
-    await navigator.clipboard.writeText(result.text)
+    if (!result?.extracted_text) return
+    await navigator.clipboard.writeText(result.extracted_text)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -160,27 +194,26 @@ export function OcrModal({ document, onClose }: OcrModalProps) {
     onClose()
   }
 
-  const ext = document.file_path.split('.').pop()?.toLowerCase() ?? ''
-  const isPdf = ext === 'pdf'
-
   return (
     <div
       className="modal-overlay"
       role="dialog"
       aria-modal="true"
       aria-labelledby="ocr-modal-title"
-      onClick={(e) => { if (e.target === e.currentTarget && phase !== 'running') handleClose() }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && phase !== 'loading' && phase !== 'analyzing' && phase !== 'applying') handleClose()
+      }}
     >
-      <div className="modal modal--ocr">
+      <div className="modal modal--ocr" style={{ maxWidth: phase === 'done' || phase === 'applied' ? '580px' : '460px' }}>
 
-        {/* ── Header ───────────────────────────────────────── */}
+        {/* Header */}
         <div className="modal__header">
           <div className="modal__title-group">
-            <div className="modal__icon modal__icon--ocr" aria-hidden="true">
-              <ScanText size={20} />
+            <div className="modal__icon modal__icon--ocr" aria-hidden="true" style={{ background: 'linear-gradient(135deg, #7C3AED, #4F46E5)' }}>
+              <Sparkles size={20} style={{ color: '#fff' }} />
             </div>
             <div>
-              <h2 id="ocr-modal-title" className="modal__title">OCR — Extract Text</h2>
+              <h2 id="ocr-modal-title" className="modal__title">AI Document Analysis</h2>
               <p className="modal__subtitle">{document.file_name}</p>
             </div>
           </div>
@@ -188,8 +221,8 @@ export function OcrModal({ document, onClose }: OcrModalProps) {
             type="button"
             className="modal__close"
             onClick={handleClose}
-            aria-label="Close OCR dialog"
-            disabled={phase === 'running'}
+            aria-label="Close AI analysis dialog"
+            disabled={phase === 'loading' || phase === 'analyzing' || phase === 'applying'}
           >
             <X size={20} />
           </button>
@@ -197,344 +230,218 @@ export function OcrModal({ document, onClose }: OcrModalProps) {
 
         <div className="modal__body ocr-modal__body">
 
-          {/* ── Document info strip ───────────────────────── */}
-          <div className="ocr-doc-info">
-            <div className="ocr-doc-info__icon" aria-hidden="true">
-              <FileText size={18} strokeWidth={1.6} />
-            </div>
-            <div className="ocr-doc-info__text">
-              <span className="ocr-doc-info__name">{document.file_name}</span>
-              <span className="ocr-doc-info__meta">
-                {document.category} · {isPdf ? 'PDF' : ext.toUpperCase()}
-              </span>
-            </div>
-          </div>
-
-          {/* ── Ready state ───────────────────────────────── */}
-          {phase === 'ready' && (
-            <div className="ocr-ready">
-              <div className="ocr-ready__icon" aria-hidden="true">
-                <ScanText size={44} strokeWidth={1.3} />
+          {/* ── Loading / Analyzing state ── */}
+          {(phase === 'loading' || phase === 'analyzing') && (
+            <div className="ocr-running" role="status" aria-live="polite">
+              <div style={{
+                width: '90px', height: '90px', margin: '0 auto 1.2rem',
+                borderRadius: '50%',
+                background: 'linear-gradient(135deg, #EDE9FE, #DDD6FE)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                animation: 'pulse 2s ease-in-out infinite',
+              }}>
+                <Sparkles size={40} style={{ color: '#7C3AED' }} />
               </div>
-              <p className="ocr-ready__title">Ready to extract text</p>
-              <p className="ocr-ready__sub">
-                Tesseract.js will scan the{' '}
-                {isPdf ? 'first page of this PDF' : 'image'} and extract
-                all readable text. Processing may take 15–60 seconds.
+
+              <p className="ocr-running__step" style={{ fontWeight: 700, fontSize: '1rem', color: '#1E293B' }}>
+                Gemini Vision is analyzing…
               </p>
+              <p style={{ color: '#64748B', fontSize: '0.85rem', margin: '0.3rem 0 1rem', textAlign: 'center' }}>{aiStep}</p>
+
+              {/* Bouncing dots */}
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '0.4rem', marginBottom: '1.5rem' }}>
+                {[0, 1, 2].map(i => (
+                  <div key={i} style={{
+                    width: '8px', height: '8px', borderRadius: '50%',
+                    background: '#7C3AED',
+                    animation: `bounce 1.2s ease-in-out ${i * 0.2}s infinite`,
+                  }} />
+                ))}
+              </div>
+
+              <div style={{ padding: '0.7rem 1rem', background: '#F8FAFC', borderRadius: '0.5rem', fontSize: '0.78rem', color: '#64748B', textAlign: 'center' }}>
+                🤖 No manual steps needed — AI reads your document directly
+              </div>
             </div>
           )}
 
-          {/* ── Running state ─────────────────────────────── */}
-          {phase === 'running' && (
-            <div className="ocr-running" role="status" aria-live="polite" aria-label={`OCR progress: ${progress.percent}%`}>
-              {/* Circular progress ring */}
-              <div className="ocr-ring" aria-hidden="true">
-                <svg viewBox="0 0 80 80" className="ocr-ring__svg">
-                  <circle cx="40" cy="40" r="34" className="ocr-ring__track" />
-                  <circle
-                    cx="40" cy="40" r="34"
-                    className="ocr-ring__fill"
-                    strokeDasharray={`${2 * Math.PI * 34}`}
-                    strokeDashoffset={`${2 * Math.PI * 34 * (1 - progress.percent / 100)}`}
-                  />
-                </svg>
-                <span className="ocr-ring__pct">{progress.percent}%</span>
-              </div>
-
-              <p className="ocr-running__step">{progress.step}</p>
-
-              {/* Linear bar */}
-              <div className="ocr-progress-bar" role="progressbar" aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}>
-                <div className="ocr-progress-bar__fill" style={{ width: `${progress.percent}%` }} />
-              </div>
-
-              <p className="ocr-running__hint">
-                <Loader2 size={13} className="spin" aria-hidden="true" />
-                Please wait — do not close this window
-              </p>
-            </div>
-          )}
-
-          {/* ── Error state ───────────────────────────────── */}
+          {/* ── Error state ── */}
           {phase === 'error' && (
             <div className="ocr-error" role="alert">
               <AlertCircle size={32} aria-hidden="true" className="ocr-error__icon" />
-              <p className="ocr-error__title">OCR Failed</p>
+              <p className="ocr-error__title">Analysis Failed</p>
               <p className="ocr-error__msg">{error}</p>
-              <button
-                type="button"
-                className="btn btn--outline"
-                onClick={handleRun}
-                id="ocr-retry-btn"
-              >
-                Try Again
+              <button type="button" className="btn btn--outline" onClick={runAnalysis} id="ocr-retry-btn">
+                <RefreshCw size={16} /> Try Again
               </button>
             </div>
           )}
 
-          {/* ── Done state ────────────────────────────────── */}
-          {phase === 'done' && result && (
-            <div className="ocr-result" aria-label="OCR results">
-              {/* Stats row */}
-              <div className="ocr-stats">
-                <div className="ocr-stat">
-                  <CheckCircle size={16} className="ocr-stat__icon ocr-stat__icon--green" aria-hidden="true" />
-                  <div>
-                    <p className="ocr-stat__label">Status</p>
-                    <p className="ocr-stat__value">Complete</p>
-                  </div>
+          {/* ── Done state — results ── */}
+          {(phase === 'done' || phase === 'applying') && result && (
+            <div className="extraction-result" aria-label="AI extracted data">
+
+              {/* Confidence bar */}
+              <div style={{ marginBottom: '1.2rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.3rem', fontSize: '0.8rem', color: '#64748B' }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <Sparkles size={13} style={{ color: '#7C3AED' }} /> AI Confidence
+                  </span>
+                  <strong style={{ color: result.gemini_confidence >= 70 ? '#059669' : '#D97706' }}>
+                    {result.gemini_confidence}%
+                  </strong>
                 </div>
-                <div className="ocr-stat">
-                  <Clock size={16} className="ocr-stat__icon" aria-hidden="true" />
-                  <div>
-                    <p className="ocr-stat__label">Processing time</p>
-                    <p className="ocr-stat__value">{formatDuration(result.durationMs)}</p>
-                  </div>
-                </div>
-                <div className="ocr-stat">
-                  <Gauge size={16} className="ocr-stat__icon" aria-hidden="true" />
-                  <div>
-                    <p className="ocr-stat__label">Confidence</p>
-                    <p className={`ocr-stat__value ${result.confidence >= 70 ? 'ocr-stat__value--good' : result.confidence >= 40 ? 'ocr-stat__value--fair' : 'ocr-stat__value--poor'}`}>
-                      {result.confidence}%
-                    </p>
-                  </div>
-                </div>
-                <div className="ocr-stat">
-                  <FileText size={16} className="ocr-stat__icon" aria-hidden="true" />
-                  <div>
-                    <p className="ocr-stat__label">Pages</p>
-                    <p className="ocr-stat__value">{result.pagesProcessed}</p>
-                  </div>
+                <div style={{ height: '6px', borderRadius: '3px', background: '#E2E8F0', overflow: 'hidden' }}>
+                  <div style={{
+                    height: '100%',
+                    width: `${result.gemini_confidence}%`,
+                    background: result.gemini_confidence >= 70
+                      ? 'linear-gradient(90deg, #10B981, #059669)'
+                      : 'linear-gradient(90deg, #F59E0B, #D97706)',
+                    transition: 'width 0.8s ease',
+                  }} />
                 </div>
               </div>
 
-              {/* Extracted text */}
-              <div className="ocr-text-section">
-                <div className="ocr-text-header">
-                  <h3 className="ocr-text-label">Extracted Text</h3>
-                  <div className="ocr-text-actions">
-                    <button
-                      type="button"
-                      className="btn btn--sm btn--outline"
-                      onClick={handleCopy}
-                      id="ocr-copy-btn"
-                      aria-label={copied ? 'Copied!' : 'Copy extracted text to clipboard'}
-                      disabled={!result.text}
-                    >
-                      <Copy size={14} aria-hidden="true" />
-                      {copied ? 'Copied!' : 'Copy'}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn--sm btn--ghost"
-                      onClick={() => setTextExpanded(v => !v)}
-                      aria-expanded={textExpanded}
-                      aria-label={textExpanded ? 'Collapse text' : 'Expand text'}
-                    >
-                      {textExpanded
-                        ? <ChevronUp size={14} aria-hidden="true" />
-                        : <ChevronDown size={14} aria-hidden="true" />
-                      }
-                    </button>
+              {/* Extracted fields grid */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem', marginBottom: '1rem' }}>
+                {result.document_type.value && (
+                  <AiField icon={<FileText size={13} />} label="Document Type" value={result.document_type.value} accent="#7C3AED" />
+                )}
+                {result.name.value && (
+                  <AiField icon={<User size={13} />} label="Name" value={result.name.value} accent="#2563EB" />
+                )}
+                {result.dob.value && (
+                  <AiField icon={<Calendar size={13} />} label="Date of Birth" value={result.dob.value} accent="#059669" />
+                )}
+                {result.gender.value && (
+                  <AiField icon={<User size={13} />} label="Gender" value={result.gender.value} accent="#DB2777" />
+                )}
+                {result.state?.value && (
+                  <AiField icon={<MapPin size={13} />} label="State" value={result.state.value} accent="#D97706" />
+                )}
+                {result.id_number.value && (
+                  <AiField icon={<Hash size={13} />} label="ID Number" value={result.id_number.value} accent="#0891B2" />
+                )}
+                {result.occupation?.value && (
+                  <AiField icon={<Briefcase size={13} />} label="Occupation" value={result.occupation.value} accent="#7C3AED" />
+                )}
+                {result.address.value && (
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <AiField icon={<MapPin size={13} />} label="Address" value={result.address.value} accent="#64748B" />
                   </div>
-                </div>
+                )}
+              </div>
 
-                {textExpanded && (
-                  result.text ? (
-                    <pre
-                      className="ocr-text-output"
-                      role="region"
-                      aria-label="Extracted text content"
-                      tabIndex={0}
-                    >
-                      {result.text}
-                    </pre>
-                  ) : (
-                    <div className="ocr-no-text" role="status">
-                      <p>No readable text was found in this document.</p>
-                      <p className="ocr-no-text__sub">
-                        This may be a scanned image with low resolution or handwriting.
-                        Try scanning at a higher quality.
-                      </p>
+              {!result.name.value && !result.dob.value && !result.id_number.value && (
+                <div className="extraction-notice" role="status">
+                  <AlertCircle size={16} aria-hidden="true" />
+                  <p>No structured data could be extracted. The document may be low quality or unclear.</p>
+                </div>
+              )}
+
+              {/* Extracted text toggle */}
+              {result.extracted_text && (
+                <div className="ocr-text-section" style={{ marginBottom: '0.5rem' }}>
+                  <div className="ocr-text-header">
+                    <h3 className="ocr-text-label">Full Extracted Text</h3>
+                    <div className="ocr-text-actions">
+                      <button type="button" className="btn btn--sm btn--outline" onClick={handleCopy} id="ocr-copy-btn">
+                        <Copy size={13} /> {copied ? 'Copied!' : 'Copy'}
+                      </button>
+                      <button type="button" className="btn btn--sm btn--ghost" onClick={() => setTextExpanded(v => !v)}>
+                        {textExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                      </button>
                     </div>
-                  )
-                )}
-              </div>
+                  </div>
+                  {textExpanded && (
+                    <pre className="ocr-text-output" role="region" aria-label="Extracted text" tabIndex={0}>
+                      {result.extracted_text}
+                    </pre>
+                  )}
+                </div>
+              )}
+
+              {applyError && (
+                <p style={{ color: '#EF4444', fontSize: '0.8rem', marginBottom: '0.5rem' }}>{applyError}</p>
+              )}
             </div>
           )}
 
-          {/* ── Extracting state ──────────────────────────── */}
-          {phase === 'extracting' && (
-            <div className="ocr-running" role="status" aria-live="polite">
-              <div className="ocr-ring" aria-hidden="true">
-                <svg viewBox="0 0 80 80" className="ocr-ring__svg">
-                  <circle cx="40" cy="40" r="34" className="ocr-ring__track" />
-                  <circle
-                    cx="40" cy="40" r="34"
-                    className="ocr-ring__fill"
-                    strokeDasharray={`${2 * Math.PI * 34}`}
-                    strokeDashoffset={`${2 * Math.PI * 34 * 0.3}`}
-                  />
-                </svg>
-                <span className="ocr-ring__pct">…</span>
+          {/* ── Applied state ── */}
+          {phase === 'applied' && (
+            <div style={{ padding: '1.5rem', textAlign: 'center' }}>
+              <div style={{
+                width: '72px', height: '72px', margin: '0 auto 1rem',
+                borderRadius: '50%', background: '#D1FAE5',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+              }}>
+                <CheckCircle size={36} style={{ color: '#059669' }} />
               </div>
-              <p className="ocr-running__step">{extractionProgress}</p>
-              <p className="ocr-running__hint">
-                <Loader2 size={13} className="spin" aria-hidden="true" />
-                AI is analyzing the text
+              <p style={{ fontWeight: 700, fontSize: '1rem', color: '#065F46', marginBottom: '0.4rem' }}>
+                Profile Updated!
+              </p>
+              <p style={{ color: '#6B7280', fontSize: '0.85rem' }}>
+                AI-extracted details have been applied to your profile. Your benefit recommendations are now updated.
               </p>
             </div>
           )}
 
-          {/* ── Extraction results state ──────────────────── */}
-          {phase === 'extracted' && extractionResult && (
-            <div className="extraction-result" aria-label="Extracted structured data">
-              <div className="extraction-header">
-                <h3 className="extraction-title">
-                  <Sparkles size={16} className="extraction-title__icon" aria-hidden="true" />
-                  Extracted Information
-                </h3>
-                <p className="extraction-confidence">
-                  Confidence: <strong>{extractionResult.gemini_confidence}%</strong>
-                </p>
-              </div>
-
-              <div className="extraction-fields">
-                {extractionResult.document_type.value && (
-                  <div className="extraction-field">
-                    <label className="extraction-field__label">Document Type</label>
-                    <p className="extraction-field__value">{extractionResult.document_type.value}</p>
-                  </div>
-                )}
-                {extractionResult.name.value && (
-                  <div className="extraction-field">
-                    <label className="extraction-field__label">Name</label>
-                    <p className="extraction-field__value">{extractionResult.name.value}</p>
-                  </div>
-                )}
-                {extractionResult.dob.value && (
-                  <div className="extraction-field">
-                    <label className="extraction-field__label">Date of Birth</label>
-                    <p className="extraction-field__value">{extractionResult.dob.value}</p>
-                  </div>
-                )}
-                {extractionResult.gender.value && (
-                  <div className="extraction-field">
-                    <label className="extraction-field__label">Gender</label>
-                    <p className="extraction-field__value">{extractionResult.gender.value}</p>
-                  </div>
-                )}
-                {extractionResult.address.value && (
-                  <div className="extraction-field">
-                    <label className="extraction-field__label">Address</label>
-                    <p className="extraction-field__value">{extractionResult.address.value}</p>
-                  </div>
-                )}
-                {extractionResult.id_number.value && (
-                  <div className="extraction-field">
-                    <label className="extraction-field__label">ID Number</label>
-                    <p className="extraction-field__value">{extractionResult.id_number.value}</p>
-                  </div>
-                )}
-              </div>
-
-              {!extractionResult.name.value &&
-                !extractionResult.dob.value &&
-                !extractionResult.id_number.value && (
-                  <div className="extraction-notice" role="status">
-                    <AlertCircle size={16} aria-hidden="true" />
-                    <p>No structured data could be extracted from this document.</p>
-                  </div>
-                )}
-
-              <div className="extraction-notice extraction-notice--success" role="status" style={{ marginTop: '1rem', border: '1px solid #BBF7D0', background: '#F0FDF4', color: '#15803D', display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem', borderRadius: '0.5rem' }}>
-                <CheckCircle size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
-                <p style={{ margin: 0, fontSize: '0.8rem', lineHeight: '1.4' }}>
-                  AI has extracted profile details! Go to the <strong>Profile</strong> tab to review and apply them with one click.
-                </p>
-              </div>
-
-              <p className="extraction-time">
-                <Clock size={13} aria-hidden="true" />
-                Extraction took {Math.round(extractionResult.extraction_time_ms / 100) / 10}s
-              </p>
-            </div>
-          )}
-
-          {/* ── Extraction error state ────────────────────── */}
-          {extractionError && (
-            <div className="extraction-error" role="alert">
-              <AlertCircle size={20} aria-hidden="true" />
-              <p className="extraction-error__title">Extraction Failed</p>
-              <p className="extraction-error__msg">{extractionError}</p>
-            </div>
-          )}
-
-          {/* ── Footer actions ───────────────────────────── */}
+          {/* Footer */}
           <div className="modal__footer">
-            {phase !== 'running' && phase !== 'extracting' && (
-              <button
-                type="button"
-                className="btn btn--outline"
-                onClick={handleClose}
-                id="ocr-close-btn"
-              >
+            {(phase === 'done' || phase === 'error' || phase === 'applied') && (
+              <button type="button" className="btn btn--outline" onClick={handleClose} id="ocr-close-btn">
                 Close
               </button>
             )}
-            {(phase === 'ready' || phase === 'error') && (
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={handleRun}
-                id="ocr-run-btn"
-              >
-                <ScanText size={18} aria-hidden="true" />
-                {phase === 'error' ? 'Retry OCR' : 'Process OCR'}
-              </button>
-            )}
-            {phase === 'done' && !extractionResult && (
+
+            {phase === 'done' && result && (
               <>
-                <button
-                  type="button"
-                  className="btn btn--secondary"
-                  onClick={handleRun}
-                  id="ocr-rerun-btn"
-                >
-                  <ScanText size={18} aria-hidden="true" />
-                  Run Again
+                <button type="button" className="btn btn--secondary" onClick={runAnalysis} id="ocr-reanalyze-btn">
+                  <RefreshCw size={16} /> Re-analyze
                 </button>
                 <button
                   type="button"
                   className="btn btn--primary"
-                  onClick={handleAnalyze}
-                  id="ocr-analyze-btn"
-                  disabled={!result?.text}
+                  onClick={handleApplyToProfile}
+                  id="ocr-apply-btn"
+                  style={{ background: 'linear-gradient(135deg, #7C3AED, #4F46E5)' }}
                 >
-                  <Sparkles size={18} aria-hidden="true" />
-                  Analyze with AI
+                  <Sparkles size={16} /> Apply to Profile
                 </button>
               </>
             )}
-            {phase === 'extracted' && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn--secondary"
-                  onClick={handleAnalyze}
-                  id="ocr-reanalyze-btn"
-                >
-                  <Sparkles size={18} aria-hidden="true" />
-                  Analyze Again
-                </button>
-              </>
+
+            {phase === 'applying' && (
+              <button type="button" className="btn btn--primary" disabled style={{ background: 'linear-gradient(135deg, #7C3AED, #4F46E5)' }}>
+                <Loader2 size={16} className="spin" /> Applying…
+              </button>
             )}
           </div>
 
         </div>
       </div>
+    </div>
+  )
+}
+
+/* Field card for extracted data */
+function AiField({ icon, label, value, accent }: { icon: React.ReactNode; label: string; value: string; accent: string }) {
+  return (
+    <div style={{
+      padding: '0.6rem 0.75rem',
+      background: '#FAFAFA',
+      border: '1px solid #E2E8F0',
+      borderLeft: `3px solid ${accent}`,
+      borderRadius: '0.5rem',
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', color: '#64748B', fontSize: '0.7rem', marginBottom: '0.15rem' }}>
+        <span style={{ color: accent }}>{icon}</span>
+        {label}
+      </div>
+      <p style={{ margin: 0, fontSize: '0.82rem', fontWeight: 600, color: '#1E293B', wordBreak: 'break-word' }}>
+        {value}
+      </p>
     </div>
   )
 }
