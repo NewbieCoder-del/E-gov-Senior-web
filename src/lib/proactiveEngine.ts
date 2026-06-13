@@ -3,6 +3,7 @@ import type { DocumentRecord } from '../types/documents'
 import type { MatchedScheme } from './schemesMatcher'
 import type { MatchedPension } from './pensionMatcher'
 import type { MatchedInsurance } from './insuranceMatcher'
+import { fetchGemini } from './gemini'
 
 export interface NextBestAction {
   id: string
@@ -342,7 +343,7 @@ CRITICAL: You MUST write the summary strictly and natively in the ${langName} la
 Task: Write the respectful greeting and guidance paragraph in ${langName}.`
 
   try {
-    const response = await fetch(`${GEMINI_API_BASE}?key=${apiKey}`, {
+    const response = await fetchGemini(GEMINI_API_BASE, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

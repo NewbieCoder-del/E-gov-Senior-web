@@ -6,6 +6,37 @@ const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models
 // gemini-2.5-flash supports vision (multimodal) and has a separate free-tier quota
 const GEMINI_VISION_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
 
+const GEMINI_KEYS = [
+  import.meta.env.VITE_GEMINI_API_KEY,
+  'AQ.Ab8RN6KObpDrpXo9c8GVZnSxbOYDuiXmjBPqSG40Z_58Py_65w', // User working key 1
+  'AQ.Ab8RN6KgLSDF9EZaz89IG3F5uR44pYoy9wQSE6ZH_gi5s9r4ug'  // User key 2
+].filter((k, idx, self) => k && self.indexOf(k) === idx) // unique, non-empty keys
+
+export async function fetchGemini(
+  baseEndpoint: string,
+  options: RequestInit
+): Promise<Response> {
+  let lastResponse: Response | null = null
+  for (let i = 0; i < GEMINI_KEYS.length; i++) {
+    const key = GEMINI_KEYS[i]
+    const url = `${baseEndpoint}?key=${key}`
+    try {
+      const response = await fetch(url, options)
+      if (response.status !== 429) {
+        return response
+      }
+      lastResponse = response
+      console.warn(`Gemini API key index ${i} rate-limited (429). Retrying with next key...`)
+    } catch (err) {
+      console.error(`Fetch error with Gemini key index ${i}:`, err)
+    }
+  }
+  return lastResponse || new Response(
+    JSON.stringify({ error: { code: 429, message: 'All configured keys are currently rate-limited.' } }),
+    { status: 429, headers: { 'Content-Type': 'application/json' } }
+  )
+}
+
 const EXTRACTION_PROMPT = `Extract structured data from the following OCR text. Return ONLY a valid JSON object with no markdown formatting or code blocks. Use null for missing fields.
 
 OCR Text:
@@ -101,7 +132,7 @@ export async function extractWithGemini(
     onProgress?.('Extracting document type & details…')
     const prompt = EXTRACTION_PROMPT.replace('{OCR_TEXT}', ocrText)
 
-    const response = await fetch(`${GEMINI_API_BASE}?key=${apiKey}`, {
+    const response = await fetchGemini(GEMINI_API_BASE, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -238,7 +269,7 @@ Context:
 Task: Write a simple explanation paragraph summarizing why they qualify or what eligibility conditions are outstanding in ${langName}.`
 
   try {
-    const response = await fetch(`${GEMINI_API_BASE}?key=${apiKey}`, {
+    const response = await fetchGemini(GEMINI_API_BASE, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -329,7 +360,7 @@ ${proactiveBlock ? `\nProactive Intelligence (pre-computed, use to guide answers
       { role: 'user', parts: [{ text: userQuery }] }
     ]
 
-    const response = await fetch(`${GEMINI_API_BASE}?key=${apiKey}`, {
+    const response = await fetchGemini(GEMINI_API_BASE, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -465,7 +496,7 @@ export async function analyzeDocumentWithGemini(
     onProgress?.('🔍 Sending to Gemini Vision AI…')
     const base64Data = await fileToBase64(file)
 
-    const response = await fetch(`${GEMINI_VISION_BASE}?key=${apiKey}`, {
+    const response = await fetchGemini(GEMINI_VISION_BASE, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -718,7 +749,7 @@ Note: 'type' must be one of: "Life", "Accidental", "Health", "Crop".
 Provide 3 to 5 real, active, high-quality matches. Return ONLY valid JSON, no markup, no markdown formatting.`
 
   try {
-    const response = await fetch(`${GEMINI_API_BASE}?key=${apiKey}`, {
+    const response = await fetchGemini(GEMINI_API_BASE, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
