@@ -115,6 +115,16 @@ export async function extractWithGemini(
 
     if (!response.ok) {
       const errorText = await response.text()
+      if (response.status === 429) {
+        return {
+          data: null,
+          error: {
+            code: 'api_error',
+            message: 'The secure AI service is temporarily busy. Please wait a moment and try again.',
+            details: 'Rate limit (429) exceeded on the free-tier API key.',
+          },
+        }
+      }
       return {
         data: null,
         error: {
@@ -481,6 +491,16 @@ export async function analyzeDocumentWithGemini(
 
     if (!response.ok) {
       const errorText = await response.text()
+      if (response.status === 429) {
+        return {
+          data: null,
+          error: {
+            code: 'api_error',
+            message: 'The secure AI service is temporarily busy. Please wait a moment and try again.',
+            details: 'Rate limit (429) exceeded on the free-tier API key.',
+          },
+        }
+      }
       return {
         data: null,
         error: {
